@@ -48,6 +48,9 @@ export function decryptCache(apiKey, buf) {
   } catch { return null; }
 }
 export const cacheFile = (dir, apiKey) => join(dir, `session-${keyId(apiKey)}.bin`);
+// OP-61 (prompt relevance): index.json (salted word hashes only) and items/ (plaintext lines that were injected) - see prompt-lib.mjs.
+export const indexFile = (dir) => join(dir, "index.json");
+export const itemsDir = (dir) => join(dir, "items");
 export function readCache(dir, apiKey) {
   const f = cacheFile(dir, apiKey);
   try { return existsSync(f) ? decryptCache(apiKey, readFileSync(f)) : null; } catch { return null; }
@@ -57,8 +60,16 @@ export function writeCache(dir, apiKey, obj) {
   writeFileSync(cacheFile(dir, apiKey), encryptCache(apiKey, obj), { mode: 0o600 });
 }
 export function removeCache(dir, apiKey) { try { rmSync(cacheFile(dir, apiKey), { force: true }); } catch { /* nothing to remove */ } }
-/** All session caches, also those of earlier keys (renewal, --remove). */
-export function removeAllCaches(dir) { try { for (const f of readdirSync(dir)) if (/^session-[0-9a-f]{16}\.bin$/.test(f)) rmSync(join(dir, f), { force: true }); } catch { /* no dir */ } }
+/** All session caches, also those of earlier keys (renewal, --remove), plus the prompt index and the item cache. */
+export function removeAllCaches(dir) {
+  try { for (const f of readdirSync(dir)) if (/^session-[0-9a-f]{16}\.bin$/.test(f)) rmSync(join(dir, f), { force: true }); } catch { /* no dir */ }
+  removePromptState(dir);
+}
+/** Prompt index and item cache (key change, --remove, 401, not_available). */
+export function removePromptState(dir) {
+  try { rmSync(indexFile(dir), { force: true }); } catch { /* none */ }
+  try { rmSync(itemsDir(dir), { recursive: true, force: true }); } catch { /* none */ }
+}
 
 // ---- key metadata (not secret): when the key was stored, for the expiry note ----
 export const metaFile = (dir) => join(dir, "session-key.json");
@@ -69,7 +80,8 @@ export function writeMeta(dir, meta) { mkdirSync(dir, { recursive: true, mode: 0
 const PS_STORE = "$s=[Console]::In.ReadToEnd().Trim(); ConvertTo-SecureString $s -AsPlainText -Force | ConvertFrom-SecureString";
 const PS_READ = "$b=[Console]::In.ReadToEnd().Trim(); $ss=ConvertTo-SecureString $b; " +
   "[Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($ss))";
-export function keyStore({ platform = process.platform, run = spawnSync, dir = dataDir() } = {}) {
+export function keyStore({ platform = process.platform, run = spawnSync, dir = dataDir(), timeoutMs = STORE_TIMEOUT_MS } = {}) {
+  const STORE_TIMEOUT_MS = timeoutMs; // the prompt hook passes a shorter budget (prompt-lib.mjs)
   const ps = (script, input) => run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { input, encoding: "utf8", timeout: STORE_TIMEOUT_MS, windowsHide: true });
   const blob = join(dir, "session-key.dpapi");
   if (platform === "win32") return {
@@ -105,7 +117,7 @@ export async function fetchContext(apiKey, etag, { fetchImpl = fetch, url = ENDP
     const b = await r.json();
     if (b?.status === "not_available") return { kind: "not_available" };
     if (b?.status !== "ok" || typeof b.text !== "string") return { kind: "error", status: 200 };
-    return { kind: "ok", text: b.text, etag: typeof b.etag === "string" ? b.etag : null };
+    return { kind: "ok", text: b.text, etag: typeof b.etag === "string" ? b.etag : null, index: b.index ?? null };
   } catch { return { kind: "error", status: 0 }; } finally { clearTimeout(t); }
 }
 
@@ -119,22 +131,24 @@ export function expiryNote(meta, now = Date.now()) {
 }
 
 /** Decides what the hook prints. Returns the context text or null (print nothing). Never throws. */
-export async function sessionText({ store, dir, now = Date.now(), fetchImpl = fetch, url = ENDPOINT, log = () => {} } = {}) {
+export async function sessionText({ store, dir, now = Date.now(), fetchImpl = fetch, url = ENDPOINT, log = () => {}, onIndex = () => {} } = {}) {
   let apiKey = null;
   try { apiKey = store.get(); } catch { apiKey = null; }
   if (!apiKey || !KEY_SHAPE.test(apiKey)) return null; // not set up: silent
   let cached = readCache(dir, apiKey);
   if (cached && cached.fetchedAt > now) cached = { ...cached, fetchedAt: Number.NEGATIVE_INFINITY }; // clock set back: treat as stale, never pin it
   const note = expiryNote(readMeta(dir), now);
-  if (cached && now - cached.fetchedAt < CACHE_TTL_MS) return cached.text + note;
+  // OP-61: the prompt index follows the context it belongs to (terms stay in the encrypted cache; index.json gets fresh salted hashes)
+  const index = (terms, at) => { try { onIndex(apiKey, terms, at); } catch { log("prompt index not writable"); } };
+  if (cached && now - cached.fetchedAt < CACHE_TTL_MS) { index(cached.index ?? null, cached.fetchedAt); return cached.text + note; }
   const r = await fetchContext(apiKey, cached?.etag ?? null, { fetchImpl, url });
   if (r.kind === "ok") {
     if (r.text.length > MAX_CONTEXT_CHARS) { log("context larger than the hook limit, not shown"); return null; }
-    safeWriteCache(dir, apiKey, { text: r.text, etag: r.etag, fetchedAt: now }, log); return r.text + note;
+    safeWriteCache(dir, apiKey, { text: r.text, etag: r.etag, fetchedAt: now, index: r.index }, log); index(r.index, now); return r.text + note;
   }
-  if (r.kind === "unchanged" && cached) { safeWriteCache(dir, apiKey, { ...cached, fetchedAt: now }, log); return cached.text + note; }
-  if (r.kind === "unauthorized") { removeCache(dir, apiKey); log("Selectd session key refused (revoked or expired); renew it with the setup skill"); return null; }
-  if (r.kind === "not_available") { removeCache(dir, apiKey); return null; }
+  if (r.kind === "unchanged" && cached) { safeWriteCache(dir, apiKey, { ...cached, fetchedAt: now }, log); index(cached.index ?? null, now); return cached.text + note; }
+  if (r.kind === "unauthorized") { removeCache(dir, apiKey); removePromptState(dir); log("Selectd session key refused (revoked or expired); renew it with the setup skill"); return null; }
+  if (r.kind === "not_available") { removeCache(dir, apiKey); removePromptState(dir); return null; }
   log(`Selectd session context unavailable (${r.status ?? "?"})`);
   return cached && now - cached.fetchedAt < STALE_OK_MS ? cached.text + note : null;
 }

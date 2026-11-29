@@ -49,6 +49,11 @@ top priorities). The agent then answers from it directly instead of fetching it 
    Windows DPAPI for the current user). Without a credential store nothing is stored.
 3. The next Claude Code session starts with the context. Remove everything with `node "<plugin folder>/hooks/store-key.mjs" --remove`.
 
+**Prompt context (same key, 0.7.0):** when the company's context is too large for the session start, a second hook adds the
+confirmed decisions a prompt names (three words of a decision, for example backup, PITR and production) right before the agent answers. A prompt without a
+match is checked only against a local index of salted word hashes; nothing leaves the computer and the key is not read. On a match
+the plugin fetches at most 3 entries (one plan unit each, at most 10 per session) and keeps the injected lines for 15 minutes.
+
 Renewal: from day 76 after storing, the context carries a note; create a new key and run step 2 again. A revoked or expired
 key is refused by Selectd and the hook stays silent. The hook keeps an encrypted copy for 15 minutes (per key), runs only on a
 new session and after /clear (not on resume or compact) and never blocks the start for long: the credential store gets at most

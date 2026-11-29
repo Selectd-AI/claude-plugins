@@ -1,0 +1,99 @@
+[
+  {
+    "in": "backup.daily_without_pitr",
+    "out": [
+      "backup.daily_without_pitr",
+      "backup",
+      "daily",
+      "without",
+      "pitr"
+    ]
+  },
+  {
+    "in": "Welche Maßnahmen haben wir für Cloudflare?",
+    "out": [
+      "maßnahmen",
+      "cloudflare"
+    ]
+  },
+  {
+    "in": "Is CVE-2026-12345 relevant for Supabase Production?",
+    "out": [
+      "cve-2026-12345",
+      "relevant",
+      "supabase",
+      "production"
+    ]
+  },
+  {
+    "in": "check GHSA-jfh8-c2jp-5v3q on selectd-ai-scan@main",
+    "out": [
+      "ghsa-jfh8-c2jp-5v3q",
+      "check",
+      "selectd-ai-scan",
+      "scan",
+      "main"
+    ]
+  },
+  {
+    "in": "backup-server and BackupServer and XMLHttpRequest",
+    "out": [
+      "backup-server",
+      "backup",
+      "backupserver",
+      "xmlhttprequest",
+      "xml",
+      "http",
+      "request"
+    ]
+  },
+  {
+    "in": "github.staging_secrets_repo_level",
+    "out": [
+      "github.staging_secrets_repo_level",
+      "github",
+      "staging",
+      "secrets",
+      "repo",
+      "level"
+    ]
+  },
+  {
+    "in": "Ｆｕｌｌｗｉｄｔｈ Okta",
+    "out": [
+      "fullwidth",
+      "okta"
+    ]
+  },
+  {
+    "in": "the api and git app for db",
+    "out": []
+  },
+  {
+    "in": "v1.2.3 2026 4711 abc",
+    "out": [
+      "v1.2.3",
+      "abc"
+    ]
+  },
+  {
+    "in": "dns.selectd_ai_hardening_order",
+    "out": [
+      "dns.selectd_ai_hardening_order",
+      "dns",
+      "hardening",
+      "order"
+    ]
+  },
+  {
+    "in": "Wie ist die Datensicherung geregelt?",
+    "out": [
+      "datensicherung",
+      "geregelt"
+    ]
+  },
+  {
+    "in": "",
+    "out": []
+  }
+]
