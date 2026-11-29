@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { indexFile, itemsDir, keyId, removeAllCaches, sessionText } from "./lib.mjs";
-import { cleanLine, indexTokens, ITEM_TTL_MS, itemsDirUsable, matchPrompt, MAX_FETCHES_PER_SESSION, promptText, readIndex, sweepItems, writeIndex } from "./prompt-lib.mjs";
+import { cleanLine, indexTokens, ITEM_TTL_MS, itemsDirUsable, matchPrompt, MAX_FETCHES_PER_SESSION, promptText, readIndex, readJson, sweepItems, writeIndex } from "./prompt-lib.mjs";
 
 const KEY_A = "sak_" + "a".repeat(64), KEY_B = "sak_" + "b".repeat(64);
 const dir = () => mkdtempSync(join(tmpdir(), "selectd-prompt-"));
@@ -204,11 +204,14 @@ test("rest-P2 29.11.: cleanLine gives exactly the server's flat() lines (shared 
   for (const f of fx) assert.equal(cleanLine(f.in), f.out, JSON.stringify(f.in).slice(0, 60));
 });
 
-test("rest-P2 29.11.: a cache file replaced by a non-file between check and read is not read", async () => {
-  const d = setup(); const f = counter((_u, init) => reply(200, okItems(JSON.parse(init.body).ids)));
-  await promptText({ input: { prompt: "backup pitr production", session_id: "t1" }, store: storeOf(KEY_A), dir: d, now: NOW, fetchImpl: f });
-  const file = readdirSync(itemsDir(d)).find((n) => !n.startsWith("session-"));
-  rmSync(join(itemsDir(d), file)); mkdirSync(join(itemsDir(d), file)); // a directory where the item file was
-  await promptText({ input: { prompt: "backup pitr production", session_id: "t2" }, store: storeOf(KEY_A), dir: d, now: NOW + 1, fetchImpl: f });
-  assert.equal(f.calls.length, 2, "not a plain file -> miss -> refetch, never a crash");
+test("review 29.11.: readJson reads only the file it checked (another inode or a non-file at open is refused)", () => {
+  const file = (ino, size = 10) => ({ isFile: () => true, isSymbolicLink: () => false, size, ino, dev: 1 });
+  const fakeFs = (lst, fst) => ({ lstatSync: () => lst, openSync: () => 7, fstatSync: () => fst, readFileSync: () => '{"ok":true}', closeSync: () => {} });
+  assert.deepEqual(readJson("x", 100, fakeFs(file(1), file(1))), { ok: true }, "same inode is read");
+  assert.equal(readJson("x", 100, fakeFs(file(1), file(2))), null, "swapped between lstat and open: refused");
+  assert.equal(readJson("x", 100, fakeFs(file(1), { ...file(1), isFile: () => false })), null, "not a plain file at open: refused");
+  assert.equal(readJson("x", 100, fakeFs(file(1), file(1, 500))), null, "grew beyond the cap at open: refused");
+  let closed = 0;
+  readJson("x", 100, { ...fakeFs(file(1), file(2)), closeSync: () => { closed++; } });
+  assert.equal(closed, 1, "the descriptor is closed on refusal");
 });

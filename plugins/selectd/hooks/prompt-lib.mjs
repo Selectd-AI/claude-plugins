@@ -67,16 +67,18 @@ const wordHash = (salt, w) => createHmac("sha256", Buffer.from(salt, "hex")).upd
 // rest-P2 29.11.: check and read the SAME file - lstat (no symlink), open with O_NOFOLLOW where the OS has it, fstat on that
 // descriptor (still a plain file, same device and inode as the lstat, size cap) and read only through the descriptor.
 const NOFOLLOW = fsConstants.O_NOFOLLOW ?? 0;
-function readJson(path, maxBytes) {
+const NODE_FS = { lstatSync, openSync, fstatSync, readFileSync, closeSync };
+/** Exported for the test only (an injected fs proves the descriptor checks; review 29.11.). */
+export function readJson(path, maxBytes, fs = NODE_FS) {
   let fd = -1;
   try {
-    const st = lstatSync(path);
+    const st = fs.lstatSync(path);
     if (!st.isFile() || st.isSymbolicLink() || st.size > maxBytes) return null;
-    fd = openSync(path, fsConstants.O_RDONLY | NOFOLLOW);
-    const ft = fstatSync(fd);
+    fd = fs.openSync(path, fsConstants.O_RDONLY | NOFOLLOW);
+    const ft = fs.fstatSync(fd);
     if (!ft.isFile() || ft.size > maxBytes || (st.ino && ft.ino && (st.ino !== ft.ino || st.dev !== ft.dev))) return null;
-    return JSON.parse(readFileSync(fd, "utf8"));
-  } catch { return null; } finally { if (fd >= 0) try { closeSync(fd); } catch { /* closed */ } }
+    return JSON.parse(fs.readFileSync(fd, "utf8"));
+  } catch { return null; } finally { if (fd >= 0) try { fs.closeSync(fd); } catch { /* closed */ } }
 }
 export function writeAtomic(path, text) {
   try { if (lstatSync(path).isSymbolicLink()) rmSync(path, { force: true }); } catch { /* absent */ }
