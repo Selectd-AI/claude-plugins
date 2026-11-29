@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0 (unreleased - release only after the app side is live: asa-agent-api with `index` in /v2/session_context and POST /v2/context_items, plus the selectd.ai rewrite /api/v2/context_items)
+- **Prompt context (new, opt-in with the session key):** a UserPromptSubmit hook adds the confirmed decisions, pins and system
+  measures a prompt refers to when the session overview had to shorten or leave them out (companies with more than ~9,000
+  characters of context). Small companies: the hook stays silent.
+- **A prompt without a match costs nothing:** the hook reads only a local index (`index.json`) - no network, no credential store, no
+  output. The index holds salted word hashes only (HMAC-SHA256, new random salt per write), never names or text of left-out entries.
+- On a match it serves lines from a 15-minute item cache (only lines that were already injected and therefore stand in the transcript;
+  bound to the key; swept at session start; size, age and schema checked, re-cleaned on read). Only on a match plus a cache miss
+  it reads the key from the credential store and calls `POST /api/v2/context_items` (at most 3 ids per prompt, 10 per session; one
+  plan unit per id; a 429 pauses it for the session). Key change, `--remove` and a refused key delete index and item cache.
+- Budget: credential store 2.5 s, whole call 4 s, hook timeout 6 s; on any failure it prints nothing and the prompt goes through.
+  Tests: `node --test plugins/selectd/hooks/prompt-lib.test.mjs` (tokenizer fixture shared with the server). Verified on Windows.
+
 ## 0.6.1 (2026-11-25)
 
 - **check-cve:** use a compact assessment when supported. Show the company verdict, assessed scope, inventory gaps, evidence and next action. Use the authorized Terminal link and include the revision when handing over the result.
