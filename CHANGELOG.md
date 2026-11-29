@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.0 (unreleased - release only after the app side is live: asa-agent-api with `index` in /v2/session_context and POST /v2/context_items, plus the selectd.ai rewrite /api/v2/context_items)
+## 0.7.0 (2026-11-29)
 - **Prompt context (new, opt-in with the session key):** a UserPromptSubmit hook adds the confirmed (or review-due) decisions a
   prompt refers to when the session overview had to shorten or leave them out (shortened reasons count). A decision needs three
   matching words from its key and statement. Pins and systems are not matched: pins are shown in full and their ids would be
