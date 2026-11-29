@@ -1,13 +1,13 @@
 // node --test plugins/selectd/hooks/prompt-lib.test.mjs  (no network, no real credential store) - OP-61 prompt relevance
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { indexFile, itemsDir, keyId, removeAllCaches, sessionText } from "./lib.mjs";
-import { cleanLine, indexTokens, ITEM_TTL_MS, itemsDirUsable, matchPrompt, MAX_FETCHES_PER_SESSION, promptText, readIndex, sweepItems, writeIndex } from "./prompt-lib.mjs";
+import { cleanLine, indexTokens, ITEM_TTL_MS, itemsDirUsable, matchPrompt, MAX_FETCHES_PER_SESSION, promptText, readIndex, readJson, sweepItems, writeIndex } from "./prompt-lib.mjs";
 
 const KEY_A = "sak_" + "a".repeat(64), KEY_B = "sak_" + "b".repeat(64);
 const dir = () => mkdtempSync(join(tmpdir(), "selectd-prompt-"));
@@ -149,18 +149,23 @@ test("SessionStart passes the index terms to onIndex (fresh fetch and cache hit)
 });
 
 // process level: the real hook script with a no-match prompt never touches the credential store (Windows: DPAPI blob absent)
-test("hook script: no match -> prints nothing, exits 0, median under 250 ms", { skip: process.platform !== "win32" }, () => {
+// review 29.11.: relative bound - a loaded machine slows node itself (node -e 1 measured 0.74 s under Docker load), so the hook is
+// compared with a bare node start measured in the same loop; a credential-store read alone would add 200 ms or more.
+test("hook script: no match -> prints nothing, exits 0, at most 150 ms over a bare node start (median)", { skip: process.platform !== "win32" }, () => {
   const base = dir(); const sel = join(base, "selectd"); mkdirSync(sel, { recursive: true }); writeIndex(sel, KEY_A, INDEX, Date.now());
   const script = fileURLToPath(new URL("./prompt-context.mjs", import.meta.url));
-  const times = [];
-  for (let i = 0; i < 5; i++) {
-    const t0 = performance.now();
+  const hook = [], bare = [];
+  for (let i = 0; i < 7; i++) {
+    let t0 = performance.now();
+    spawnSync(process.execPath, ["-e", "0"], { encoding: "utf8", timeout: 10000 });
+    bare.push(performance.now() - t0);
+    t0 = performance.now();
     const r = spawnSync(process.execPath, [script], { input: JSON.stringify({ prompt: "refactor the button", session_id: "p" }), encoding: "utf8", timeout: 10000, env: { ...process.env, LOCALAPPDATA: base } });
-    times.push(performance.now() - t0);
+    hook.push(performance.now() - t0);
     assert.equal(r.status, 0); assert.equal(r.stdout, "");
   }
-  times.sort((a, b) => a - b);
-  assert.ok(times[2] < 250, `median ${times[2].toFixed(0)} ms`);
+  const med = (xs) => [...xs].sort((x, y) => x - y)[3];
+  assert.ok(med(hook) - med(bare) < 150, `hook median ${med(hook).toFixed(0)} ms, bare node ${med(bare).toFixed(0)} ms`);
 });
 
 test("review 29.11.: a per-item limit refusal starts the cooldown and the failed id is not fetched again in the same session", async () => {
@@ -196,4 +201,22 @@ test("recheck 29.11.: after a server error the same ids are not fetched again fo
   await promptText({ input: { prompt: "backup pitr production", session_id: "e" }, store: storeOf(KEY_A), dir: d, now: NOW, fetchImpl: f });
   await promptText({ input: { prompt: "backup pitr production", session_id: "e" }, store: storeOf(KEY_A), dir: d, now: NOW + 1000, fetchImpl: f });
   assert.equal(f.calls.length, 1);
+});
+
+test("rest-P2 29.11.: cleanLine gives exactly the server's flat() lines (shared flat-line.fixture.json)", () => {
+  const fx = JSON.parse(readFileSync(new URL("./flat-line.fixture.json", import.meta.url), "utf8"));
+  assert.ok(fx.length >= 10);
+  for (const f of fx) assert.equal(cleanLine(f.in), f.out, JSON.stringify(f.in).slice(0, 60));
+});
+
+test("review 29.11.: readJson reads only the file it checked (another inode or a non-file at open is refused)", () => {
+  const file = (ino, size = 10) => ({ isFile: () => true, isSymbolicLink: () => false, size, ino, dev: 1 });
+  const fakeFs = (lst, fst) => ({ lstatSync: () => lst, openSync: () => 7, fstatSync: () => fst, readFileSync: () => '{"ok":true}', closeSync: () => {} });
+  assert.deepEqual(readJson("x", 100, fakeFs(file(1), file(1))), { ok: true }, "same inode is read");
+  assert.equal(readJson("x", 100, fakeFs(file(1), file(2))), null, "swapped between lstat and open: refused");
+  assert.equal(readJson("x", 100, fakeFs(file(1), { ...file(1), isFile: () => false })), null, "not a plain file at open: refused");
+  assert.equal(readJson("x", 100, fakeFs(file(1), file(1, 500))), null, "grew beyond the cap at open: refused");
+  let closed = 0;
+  readJson("x", 100, { ...fakeFs(file(1), file(2)), closeSync: () => { closed++; } });
+  assert.equal(closed, 1, "the descriptor is closed on refusal");
 });

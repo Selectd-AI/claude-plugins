@@ -15,9 +15,11 @@
   plan unit per id; a 429 or a per-item limit refusal pauses it for the session; ids that failed are not fetched again for five
   prompts, also after a server error or timeout; without a session id only cache hits are served). Key change, `--remove` and a refused key delete index and item cache;
   a linked `items/` directory is never used.
+- Cache files are checked and read through the same file descriptor (lstat, open with O_NOFOLLOW where available, fstat with
+  device/inode match); cleanLine is pinned to the server's flat() by a shared fixture (flat-line.fixture.json).
 - Budget: credential store 2.5 s, whole call 4 s, hook timeout 6 s; on any failure it prints nothing and the prompt goes through.
-  Tests: `node --test plugins/selectd/hooks/lib.test.mjs plugins/selectd/hooks/prompt-lib.test.mjs` (26 pass, 1 skipped on Windows
-  without symlink rights; tokenizer fixture shared with the server). Run on Windows only; no CI in this repository.
+  Tests: `node --test plugins/selectd/hooks/lib.test.mjs plugins/selectd/hooks/prompt-lib.test.mjs` (29.11.: Windows 29 pass, 1 skipped
+  without symlink rights; Linux `node:20-alpine` 28 pass, 2 skipped = the Windows-only process tests; tokenizer fixture shared with the server). Run on Windows only; no CI in this repository.
 
 ## 0.6.1 (2026-11-25)
 
