@@ -190,3 +190,10 @@ test("review 29.11.: an items directory that is a junction or symlink is never u
   assert.ok(out, "the fetched lines are still shown");
   assert.deepEqual(readdirSync(elsewhere), [], "nothing was written through the link");
 });
+
+test("recheck 29.11.: after a server error the same ids are not fetched again for the next prompts", async () => {
+  const d = setup(); const f = counter(() => reply(503, { error: "unavailable" }));
+  await promptText({ input: { prompt: "backup pitr production", session_id: "e" }, store: storeOf(KEY_A), dir: d, now: NOW, fetchImpl: f });
+  await promptText({ input: { prompt: "backup pitr production", session_id: "e" }, store: storeOf(KEY_A), dir: d, now: NOW + 1000, fetchImpl: f });
+  assert.equal(f.calls.length, 1);
+});

@@ -5,15 +5,15 @@
   prompt refers to when the session overview had to shorten or leave them out (shortened reasons count). A decision needs three
   matching words from its key and statement. Pins and systems are not matched: pins are shown in full and their ids would be
   readable on disk; systems drove the false matches. Offline measurement of 2026-11-29 on Selectd's own Production data and 30 test
-  prompts: recall 0.29, precision 0.86 (selectd-ai-connect `docs/runs/2026-11-28-brain-memory-guard/pr-c-offline-messung.md`,
-  `deno run … build-index.ts` + `node evaluate.mjs`). When nothing was shortened the hook stays silent.
+  prompts: recall 0.29, precision 0.86 at caps 9,000, 6,000 and 4,000 characters; n = 21 expected pairs, one company, so this is an indication, not proof (selectd-ai-connect `docs/runs/2026-11-28-brain-memory-guard/pr-c-offline-messung.md`,
+  scripts and data stay local and are not in a repository). When nothing was shortened the hook stays silent.
 - **A prompt without a match costs nothing:** the hook reads only a local index (`index.json`) - no network, no credential store, no
   output. The index holds salted word hashes only (HMAC-SHA256, new random salt per write), never names or text of left-out entries.
 - On a match it serves lines from a 15-minute item cache (only lines that were already injected and therefore stand in the transcript;
   bound to the key; swept at session start; size, age and schema checked, re-cleaned on read). Only on a match plus a cache miss
   it reads the key from the credential store and calls `POST /api/v2/context_items` (at most 3 ids per prompt, 10 per session; one
   plan unit per id; a 429 or a per-item limit refusal pauses it for the session; ids that failed are not fetched again for five
-  prompts; without a session id only cache hits are served). Key change, `--remove` and a refused key delete index and item cache;
+  prompts, also after a server error or timeout; without a session id only cache hits are served). Key change, `--remove` and a refused key delete index and item cache;
   a linked `items/` directory is never used.
 - Budget: credential store 2.5 s, whole call 4 s, hook timeout 6 s; on any failure it prints nothing and the prompt goes through.
   Tests: `node --test plugins/selectd/hooks/lib.test.mjs plugins/selectd/hooks/prompt-lib.test.mjs` (26 pass, 1 skipped on Windows

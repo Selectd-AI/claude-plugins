@@ -236,7 +236,7 @@ export async function promptText({ input, store, dir, now = Date.now(), fetchImp
           }
         } else if (r.kind === "limited") { session.cooldownUntil = now + r.retryMs; log("Selectd limit reached; prompt context paused"); }
         else if (r.kind === "unauthorized") { removePromptState(dir); log("Selectd session key refused; prompt context off until the key is renewed"); return null; }
-        else log(`Selectd prompt context unavailable (${r.status ?? "?"})`);
+        else { failed.push(...toFetch); log(`Selectd prompt context unavailable (${r.status ?? "?"})`); } // recheck 29.11.: no refetch for five prompts
       }
     } else if (apiKey && KEY_SHAPE.test(apiKey)) { removePromptState(dir); return null; } // another key now: the old company's state goes
   }
