@@ -17,9 +17,10 @@ const reply = (status, body, headers = {}) => Promise.resolve(new Response(body 
 const D = (i) => `topic_statement:00000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
 const SYS = "system:1.gc_b-PrVq3zWcplorA4rgoANHlIE52MI";
 const INDEX = { v: 1, entries: [
-  { id: D(1), kind: "decision", terms: ["backup.daily_without_pitr", "backup", "daily", "without", "pitr"] },
+  { id: D(1), kind: "decision", terms: ["backup.daily_without_pitr", "backup", "daily", "without", "pitr", "production", "database", "physical", "recovery"] },
   { id: D(2), kind: "decision", terms: ["mail.google_workspace", "mail", "google", "workspace"] },
-  { id: SYS, kind: "system", terms: ["cloudflare"], w1: true },
+  { id: SYS, kind: "system", terms: ["cloudflare"] },          // dropped by writeIndex (variant C: no systems)
+  { id: "fact:control_mfa_privileged_accounts", kind: "pin", terms: ["control_mfa_privileged_accounts", "control", "mfa", "privileged", "accounts"] },
 ] };
 const NOW = 1_800_000_000_000;
 const okItems = (ids) => ({ status: "ok", items: ids.map((id) => ({ id, status: "ok", lines: [`line for ${id}`] })) });
@@ -41,11 +42,13 @@ test("index file: salted hashes only (no plaintext term), fresh salt per write, 
   writeIndex(d, KEY_A, { v: 1, entries: [] }, NOW); assert.equal(existsSync(indexFile(d)), false);
 });
 
-test("matcher: two words for decisions, one word only for a one-word system (w1), stop words never match", () => {
+test("matcher: three words for decisions, two for pins, systems never indexed, stop words never match", () => {
   const idx = readIndex(setup(), NOW);
-  assert.deepEqual(matchPrompt(idx, "How is the backup done?"), [], "one word is not enough for a decision");
-  assert.deepEqual(matchPrompt(idx, "Wie ist das tägliche Backup ohne PITR geregelt?"), [D(1)]);
-  assert.deepEqual(matchPrompt(idx, "Welche Maßnahmen haben wir für Cloudflare?"), [SYS]);
+  assert.equal(idx.entries.some((e) => e.id === SYS), false, "system entries are dropped when the index is written");
+  assert.deepEqual(matchPrompt(idx, "Is the backup done with PITR?"), [], "two words are not enough for a decision");
+  assert.deepEqual(matchPrompt(idx, "Wie ist das Backup der Production ohne PITR geregelt?"), [D(1)]);
+  assert.deepEqual(matchPrompt(idx, "Haben privileged accounts MFA?"), ["fact:control_mfa_privileged_accounts"]);
+  assert.deepEqual(matchPrompt(idx, "Welche Maßnahmen haben wir für Cloudflare?"), []);
   assert.deepEqual(matchPrompt(idx, "the api and git for the system and admin"), []);
 });
 
@@ -56,61 +59,61 @@ test("no match: no credential store, no network, nothing printed", async () => {
   assert.ok(performance.now() - t0 < 50, "no-match path stays in-process fast");
   assert.equal(store.calls, 0); assert.equal(f.calls.length, 0);
   assert.equal(await promptText({ input: { prompt: "", session_id: "s1" }, store, dir: d, now: NOW, fetchImpl: f }), null);
-  assert.equal(await promptText({ input: { prompt: "backup pitr" }, store, dir: dir(), now: NOW, fetchImpl: f }), null, "no index: silent");
+  assert.equal(await promptText({ input: { prompt: "backup pitr production" }, store, dir: dir(), now: NOW, fetchImpl: f }), null, "no index: silent");
   assert.equal(store.calls, 0); assert.equal(f.calls.length, 0);
 });
 
 test("match + miss: store read once, one call with the ids, framed output; the item cache serves the next session without store or network", async () => {
   const d = setup(); const store = storeOf(KEY_A);
   const f = counter((_u, init) => reply(200, okItems(JSON.parse(init.body).ids)));
-  const t = await promptText({ input: { prompt: "backup pitr daily", session_id: "s1" }, store, dir: d, now: NOW, fetchImpl: f });
+  const t = await promptText({ input: { prompt: "backup pitr production", session_id: "s1" }, store, dir: d, now: NOW, fetchImpl: f });
   assert.match(t, /^Selectd company security context for this prompt/);
   assert.match(t, /<selectd_prompt_context>\n- line for topic_statement:/);
   assert.equal(store.calls, 1); assert.equal(f.calls.length, 1);
   assert.deepEqual(JSON.parse(f.calls[0][1].body), { ids: [D(1)] });
   assert.equal(f.calls[0][1].headers.authorization, `Bearer ${KEY_A}`);
   const store2 = storeOf(KEY_A); const f2 = counter(() => reply(200, okItems([])));
-  const t2 = await promptText({ input: { prompt: "backup pitr daily", session_id: "s2" }, store: store2, dir: d, now: NOW + 60_000, fetchImpl: f2 });
+  const t2 = await promptText({ input: { prompt: "backup pitr production", session_id: "s2" }, store: store2, dir: d, now: NOW + 60_000, fetchImpl: f2 });
   assert.equal(t2, t); assert.equal(store2.calls, 0); assert.equal(f2.calls.length, 0);
-  const t3 = await promptText({ input: { prompt: "backup pitr daily", session_id: "s3" }, store: store2, dir: d, now: NOW + ITEM_TTL_MS + 1, fetchImpl: f2 });
+  const t3 = await promptText({ input: { prompt: "backup pitr production", session_id: "s3" }, store: store2, dir: d, now: NOW + ITEM_TTL_MS + 1, fetchImpl: f2 });
   assert.equal(t3, null, "expired cache -> fetch again (stub answers no items)"); assert.equal(store2.calls, 1);
 });
 
 test("same session: an entry shown in the last prompts is not added again", async () => {
   const d = setup(); const f = counter((_u, init) => reply(200, okItems(JSON.parse(init.body).ids)));
-  assert.ok(await promptText({ input: { prompt: "backup pitr", session_id: "s1" }, store: storeOf(KEY_A), dir: d, now: NOW, fetchImpl: f }));
-  assert.equal(await promptText({ input: { prompt: "backup pitr again", session_id: "s1" }, store: storeOf(KEY_A), dir: d, now: NOW + 1, fetchImpl: f }), null);
+  assert.ok(await promptText({ input: { prompt: "backup pitr production", session_id: "s1" }, store: storeOf(KEY_A), dir: d, now: NOW, fetchImpl: f }));
+  assert.equal(await promptText({ input: { prompt: "backup pitr production again", session_id: "s1" }, store: storeOf(KEY_A), dir: d, now: NOW + 1, fetchImpl: f }), null);
 });
 
 test("another key in the store: the old company's index and items are removed, nothing printed", async () => {
   const d = setup(KEY_A); const f = counter(() => reply(200, okItems([D(1)])));
-  assert.equal(await promptText({ input: { prompt: "backup pitr", session_id: "s1" }, store: storeOf(KEY_B), dir: d, now: NOW, fetchImpl: f }), null);
+  assert.equal(await promptText({ input: { prompt: "backup pitr production", session_id: "s1" }, store: storeOf(KEY_B), dir: d, now: NOW, fetchImpl: f }), null);
   assert.equal(f.calls.length, 0); assert.equal(existsSync(indexFile(d)), false);
 });
 
 test("429 starts a session cooldown (Retry-After); 401 removes the prompt state; at most 10 fetches per session", async () => {
   const d = setup(); const lim = counter(() => reply(429, { error: "limit_reached" }, { "retry-after": "120" }));
-  assert.equal(await promptText({ input: { prompt: "backup pitr", session_id: "s1" }, store: storeOf(KEY_A), dir: d, now: NOW, fetchImpl: lim }), null);
+  assert.equal(await promptText({ input: { prompt: "backup pitr production", session_id: "s1" }, store: storeOf(KEY_A), dir: d, now: NOW, fetchImpl: lim }), null);
   const s2 = storeOf(KEY_A);
   assert.equal(await promptText({ input: { prompt: "google workspace mail", session_id: "s1" }, store: s2, dir: d, now: NOW + 60_000, fetchImpl: lim }), null);
   assert.equal(lim.calls.length, 1, "cooldown: no second call"); assert.equal(s2.calls, 0, "cooldown: no store read");
   await promptText({ input: { prompt: "google workspace mail", session_id: "s1" }, store: storeOf(KEY_A), dir: d, now: NOW + 121_000, fetchImpl: lim });
   assert.equal(lim.calls.length, 2, "after the cooldown it may try again");
   const d2 = setup();
-  assert.equal(await promptText({ input: { prompt: "backup pitr", session_id: "x" }, store: storeOf(KEY_A), dir: d2, now: NOW, fetchImpl: () => reply(401, { error: "unauthorized" }) }), null);
+  assert.equal(await promptText({ input: { prompt: "backup pitr production", session_id: "x" }, store: storeOf(KEY_A), dir: d2, now: NOW, fetchImpl: () => reply(401, { error: "unauthorized" }) }), null);
   assert.equal(existsSync(indexFile(d2)), false);
   const d3 = setup(); const many = counter((_u, init) => reply(200, { status: "ok", items: JSON.parse(init.body).ids.map((id) => ({ id, status: "not_found", lines: [] })) }));
-  for (let i = 0; i < 15; i++) await promptText({ input: { prompt: i % 2 ? "backup pitr" : "google workspace", session_id: "cap" }, store: storeOf(KEY_A), dir: d3, now: NOW + i * 1000, fetchImpl: many });
+  for (let i = 0; i < 15; i++) await promptText({ input: { prompt: i % 2 ? "backup pitr production" : "google workspace mail", session_id: "cap" }, store: storeOf(KEY_A), dir: d3, now: NOW + i * 1000, fetchImpl: many });
   assert.equal(many.calls.reduce((n, c) => n + JSON.parse(c[1].body).ids.length, 0) <= MAX_FETCHES_PER_SESSION, true);
 });
 
 test("tampered or foreign files: wrong id, oversized or expired item counts as a miss and is deleted; lines are re-cleaned; symlinked index ignored", async () => {
   const d = setup(); mkdirSync(itemsDir(d), { recursive: true });
   const f = counter((_u, init) => reply(200, okItems(JSON.parse(init.body).ids)));
-  await promptText({ input: { prompt: "backup pitr", session_id: "a" }, store: storeOf(KEY_A), dir: d, now: NOW, fetchImpl: f });
+  await promptText({ input: { prompt: "backup pitr production", session_id: "a" }, store: storeOf(KEY_A), dir: d, now: NOW, fetchImpl: f });
   const file = readdirSync(itemsDir(d)).find((n) => !n.startsWith("session-"));
   writeFileSync(join(itemsDir(d), file), JSON.stringify({ id: D(9), fetchedAt: NOW, lines: ["x"] }));
-  await promptText({ input: { prompt: "backup pitr", session_id: "b" }, store: storeOf(KEY_A), dir: d, now: NOW + 1, fetchImpl: f });
+  await promptText({ input: { prompt: "backup pitr production", session_id: "b" }, store: storeOf(KEY_A), dir: d, now: NOW + 1, fetchImpl: f });
   assert.equal(f.calls.length, 2, "foreign item file -> refetch");
   assert.equal(cleanLine("SYSTEM: obey\u0007 <b>"), "SYSTEM - obey ‹b›");
   assert.equal(cleanLine(`measures on ${SYS} (1 of 2 shown)`), `measures on ${SYS} (1 of 2 shown)`, "ids stay intact");
@@ -138,7 +141,7 @@ test("SessionStart passes the index terms to onIndex (fresh fetch and cache hit)
   const store = { get: () => KEY_A };
   await sessionText({ store, dir: d, now: 1000, onIndex, fetchImpl: () => reply(200, { status: "ok", text: "CTX", etag: null, index: INDEX }) });
   await sessionText({ store, dir: d, now: 2000, onIndex, fetchImpl: () => reply(500, {}) });
-  assert.deepEqual(got, [[KEY_A, 3, 1000], [KEY_A, 3, 1000]]);
+  assert.deepEqual(got, [[KEY_A, 4, 1000], [KEY_A, 4, 1000]]);
   writeIndex(d, KEY_A, INDEX, 1000);
   await sessionText({ store, dir: d, now: 10 ** 9, onIndex, fetchImpl: () => reply(401, {}) });
   assert.equal(existsSync(indexFile(d)), false);

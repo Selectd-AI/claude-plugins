@@ -1,9 +1,10 @@
 # Changelog
 
 ## 0.7.0 (unreleased - release only after the app side is live: asa-agent-api with `index` in /v2/session_context and POST /v2/context_items, plus the selectd.ai rewrite /api/v2/context_items)
-- **Prompt context (new, opt-in with the session key):** a UserPromptSubmit hook adds the confirmed decisions, pins and system
-  measures a prompt refers to when the session overview had to shorten or leave them out (companies with more than ~9,000
-  characters of context). Small companies: the hook stays silent.
+- **Prompt context (new, opt-in with the session key):** a UserPromptSubmit hook adds the confirmed decisions and pins a prompt
+  refers to when the session overview had to shorten or leave them out (shortened reasons count). A decision needs three matching
+  words (key and statement), a pin two; systems are not matched (they drove the false matches in the offline measurement of
+  2026-11-29: recall 0.29, precision 0.86 on 30 test prompts). When nothing was shortened the hook stays silent.
 - **A prompt without a match costs nothing:** the hook reads only a local index (`index.json`) - no network, no credential store, no
   output. The index holds salted word hashes only (HMAC-SHA256, new random salt per write), never names or text of left-out entries.
 - On a match it serves lines from a 15-minute item cache (only lines that were already injected and therefore stand in the transcript;

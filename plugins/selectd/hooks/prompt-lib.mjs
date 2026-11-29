@@ -77,8 +77,10 @@ export function writeAtomic(path, text) {
   writeFileSync(tmp, text, { mode: 0o600, flag: "wx" });
   renameSync(tmp, path);
 }
-const ID_OK = /^(topic_statement:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|fact:[a-z0-9_]{1,120}|system:[0-9]{1,2}\.[A-Za-z0-9_-]{32})$/;
-const KINDS = new Set(["decision", "pin", "system"]);
+// variant C (offline measurement 2026-11-29, founder decision): decisions and pins only; systems drove the false matches
+const ID_OK = /^(topic_statement:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|fact:[a-z0-9_]{1,120})$/;
+const KINDS = new Set(["decision", "pin"]);
+export const MIN_WORDS = { decision: 3, pin: 2 }; // decisions carry their statement words, so they need one word more
 
 /** SessionStart: turns the server's index terms into salted hashes (fresh salt per write); no index or an empty one removes the file. */
 export function writeIndex(dir, apiKey, index, fetchedAt) {
@@ -88,8 +90,8 @@ export function writeIndex(dir, apiKey, index, fetchedAt) {
   const out = [];
   for (const e of entries.slice(0, 300)) {
     if (!e || typeof e.id !== "string" || !ID_OK.test(e.id) || !KINDS.has(e.kind) || !Array.isArray(e.terms)) continue;
-    const h = e.terms.filter((t) => typeof t === "string" && t.length >= 3 && t.length <= 64).slice(0, 24).map((t) => wordHash(salt, t));
-    if (h.length) out.push({ id: e.id, kind: e.kind, h, ...(e.w1 === true ? { w1: true } : {}) });
+    const h = e.terms.filter((t) => typeof t === "string" && t.length >= 3 && t.length <= 64).slice(0, 48).map((t) => wordHash(salt, t));
+    if (h.length) out.push({ id: e.id, kind: e.kind, h });
   }
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   writeAtomic(indexFile(dir), JSON.stringify({ v: 1, keyId: keyId(apiKey), salt, fetchedAt, entries: out }));
@@ -103,14 +105,14 @@ export function readIndex(dir, now) {
   return { keyId: x.keyId, salt: x.salt, entries };
 }
 
-/** Matches: an exact id (CVE/GHSA), or >= 2 matching words, or 1 word for a one-word system name (w1); at most 3, most words first. */
+/** Matches: an exact id (CVE/GHSA), or MIN_WORDS matching words (decision 3, pin 2); at most 3, most words first. */
 export function matchPrompt(index, prompt) {
   const words = indexTokens(prompt);
   const hashes = new Set(words.map((w) => wordHash(index.salt, w)));
   const idHashes = new Set(words.filter((w) => /^(cve|ghsa)-/.test(w)).map((w) => wordHash(index.salt, w)));
   return index.entries
     .map((e) => ({ e, hits: e.h.filter((h) => hashes.has(h)).length, id: e.h.some((h) => idHashes.has(h)) }))
-    .filter((m) => m.id || m.hits >= 2 || (m.e.w1 && m.hits >= 1))
+    .filter((m) => m.id || m.hits >= MIN_WORDS[m.e.kind])
     .sort((a, b) => b.hits - a.hits || (a.e.id < b.e.id ? -1 : 1))
     .slice(0, MAX_HITS)
     .map((m) => m.e.id);
