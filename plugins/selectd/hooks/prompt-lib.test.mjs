@@ -1,7 +1,7 @@
 // node --test plugins/selectd/hooks/prompt-lib.test.mjs  (no network, no real credential store) - OP-61 prompt relevance
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -196,4 +196,19 @@ test("recheck 29.11.: after a server error the same ids are not fetched again fo
   await promptText({ input: { prompt: "backup pitr production", session_id: "e" }, store: storeOf(KEY_A), dir: d, now: NOW, fetchImpl: f });
   await promptText({ input: { prompt: "backup pitr production", session_id: "e" }, store: storeOf(KEY_A), dir: d, now: NOW + 1000, fetchImpl: f });
   assert.equal(f.calls.length, 1);
+});
+
+test("rest-P2 29.11.: cleanLine gives exactly the server's flat() lines (shared flat-line.fixture.json)", () => {
+  const fx = JSON.parse(readFileSync(new URL("./flat-line.fixture.json", import.meta.url), "utf8"));
+  assert.ok(fx.length >= 10);
+  for (const f of fx) assert.equal(cleanLine(f.in), f.out, JSON.stringify(f.in).slice(0, 60));
+});
+
+test("rest-P2 29.11.: a cache file replaced by a non-file between check and read is not read", async () => {
+  const d = setup(); const f = counter((_u, init) => reply(200, okItems(JSON.parse(init.body).ids)));
+  await promptText({ input: { prompt: "backup pitr production", session_id: "t1" }, store: storeOf(KEY_A), dir: d, now: NOW, fetchImpl: f });
+  const file = readdirSync(itemsDir(d)).find((n) => !n.startsWith("session-"));
+  rmSync(join(itemsDir(d), file)); mkdirSync(join(itemsDir(d), file)); // a directory where the item file was
+  await promptText({ input: { prompt: "backup pitr production", session_id: "t2" }, store: storeOf(KEY_A), dir: d, now: NOW + 1, fetchImpl: f });
+  assert.equal(f.calls.length, 2, "not a plain file -> miss -> refetch, never a crash");
 });
