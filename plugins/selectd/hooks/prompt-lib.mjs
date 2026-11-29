@@ -77,10 +77,11 @@ export function writeAtomic(path, text) {
   writeFileSync(tmp, text, { mode: 0o600, flag: "wx" });
   renameSync(tmp, path);
 }
-// variant C (offline measurement 2026-11-29, founder decision): decisions and pins only; systems drove the false matches
-const ID_OK = /^(topic_statement:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|fact:[a-z0-9_]{1,120})$/;
-const KINDS = new Set(["decision", "pin"]);
-export const MIN_WORDS = { decision: 3, pin: 2 }; // decisions carry their statement words, so they need one word more
+// variant C (offline measurement 2026-11-29, founder decision): no systems - they drove the false matches
+// decisions only (review 29.11.: pin ids are readable fact keys and would stand in plaintext here; pins are shown in full anyway)
+const ID_OK = /^topic_statement:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const KINDS = new Set(["decision"]);
+export const MIN_WORDS = { decision: 3 }; // decisions carry key and statement words (offline measurement 2026-11-29)
 
 /** SessionStart: turns the server's index terms into salted hashes (fresh salt per write); no index or an empty one removes the file. */
 export function writeIndex(dir, apiKey, index, fetchedAt) {
@@ -126,11 +127,16 @@ const CONTROL = new RegExp("[" + cp(0, 31) + cp(127) + cp(0x2028, 0x2029) + cp(0
 /** Same rules as the server's flat(): one line, no control or bidi characters, no tags, no role prefixes, capped. */
 export function cleanLine(v) {
   let s = String(v ?? "").replace(CONTROL, " ").replace(/</g, "‹").replace(/>/g, "›")
-    .replace(/\b(system|assistant|user|human|developer|instructions?)\s*:(?!\d|[A-Za-z0-9_-]{30})/gi, "$1 -").replace(/\s+/g, " ").trim();
+    .replace(/\b(system|assistant|user|human|developer|instructions?)\s*:/gi, "$1 -").replace(/\s+/g, " ").trim();   // exactly flat() (review 29.11.)
   if (s.length > MAX_LINE) s = `${s.slice(0, MAX_LINE - 1).trimEnd()}…`;
   return s;
 }
+/** items/ must be a real directory (not a symlink or junction) or absent; otherwise the item cache and session file are not used. */
+export function itemsDirUsable(dir) {
+  try { const st = lstatSync(itemsDir(dir)); return st.isDirectory() && !st.isSymbolicLink(); } catch { return true; } // absent: created on write
+}
 export function readItem(dir, kid, id, now) {
+  if (!itemsDirUsable(dir)) return null;
   const f = itemFile(dir, kid, id);
   const x = readJson(f, MAX_ITEM_BYTES);
   if (!x) return null;
@@ -143,15 +149,17 @@ export function readItem(dir, kid, id, now) {
 }
 function writeItem(dir, kid, id, lines, now) {
   mkdirSync(itemsDir(dir), { recursive: true, mode: 0o700 });
+  if (!itemsDirUsable(dir)) throw new Error("items directory is not a plain directory");
   writeAtomic(itemFile(dir, kid, id), JSON.stringify({ id, fetchedAt: now, lines }));
 }
 function readSession(dir, sessionId) {
-  const x = readJson(sessionFile(dir, sessionId), MAX_ITEM_BYTES);
+  const x = itemsDirUsable(dir) ? readJson(sessionFile(dir, sessionId), MAX_ITEM_BYTES) : null;
   return { recent: Array.isArray(x?.recent) ? x.recent.filter(Array.isArray).slice(-RECENT_PROMPTS) : [],
     fetches: Number.isFinite(x?.fetches) ? x.fetches : 0, cooldownUntil: Number.isFinite(x?.cooldownUntil) ? x.cooldownUntil : 0 };
 }
 function writeSession(dir, sessionId, s) {
   mkdirSync(itemsDir(dir), { recursive: true, mode: 0o700 });
+  if (!itemsDirUsable(dir)) throw new Error("items directory is not a plain directory");
   writeAtomic(sessionFile(dir, sessionId), JSON.stringify({ recent: s.recent.slice(-RECENT_PROMPTS), fetches: s.fetches, cooldownUntil: s.cooldownUntil }));
 }
 /** SessionStart sweep: expired item files and session files older than 24 h. */
@@ -201,7 +209,9 @@ export async function promptText({ input, store, dir, now = Date.now(), fetchImp
   const lines = new Map();
   const misses = [];
   for (const id of ids) { const c = readItem(dir, index.keyId, id, now); if (c) lines.set(id, c); else misses.push(id); }
-  const allowed = now >= session.cooldownUntil ? Math.max(0, MAX_FETCHES_PER_SESSION - session.fetches) : 0;
+  // review 29.11.: without a session id there is no per-session cap to count against, so only cache hits are served
+  const allowed = sessionId && now >= session.cooldownUntil ? Math.max(0, MAX_FETCHES_PER_SESSION - session.fetches) : 0;
+  const failed = [];
   const toFetch = misses.slice(0, allowed);
   if (toFetch.length) {
     let apiKey = null;
@@ -212,6 +222,11 @@ export async function promptText({ input, store, dir, now = Date.now(), fetchImp
         session.fetches += toFetch.length;
         const r = await fetchItems(apiKey, toFetch, { fetchImpl, url, timeoutMs: left });
         if (r.kind === "ok") {
+          // review 29.11.: a per-item limit refusal pauses the session too; failed ids are remembered so they are not re-fetched
+          if (r.items.some((it) => it?.status === "refused" && it?.error === "limit_reached")) {
+            session.cooldownUntil = now + COOLDOWN_DEFAULT_MS; log("Selectd limit reached; prompt context paused");
+          }
+          for (const id of toFetch) if (!r.items.some((it) => it?.id === id && it?.status === "ok")) failed.push(id);
           for (const it of r.items) {
             if (!it || !toFetch.includes(it.id) || it.status !== "ok" || !Array.isArray(it.lines)) continue;
             const clean = it.lines.filter((l) => typeof l === "string").map(cleanLine).filter(Boolean);
@@ -225,7 +240,7 @@ export async function promptText({ input, store, dir, now = Date.now(), fetchImp
       }
     } else if (apiKey && KEY_SHAPE.test(apiKey)) { removePromptState(dir); return null; } // another key now: the old company's state goes
   }
-  session.recent.push([...lines.keys()]);
+  session.recent.push([...lines.keys(), ...failed]);
   try { writeSession(dir, sessionId, session); } catch { log("session file not writable"); }
   if (!lines.size) return null;
   const body = [];

@@ -50,7 +50,7 @@ top priorities). The agent then answers from it directly instead of fetching it 
 3. The next Claude Code session starts with the context. Remove everything with `node "<plugin folder>/hooks/store-key.mjs" --remove`.
 
 **Prompt context (same key, 0.7.0):** when the company's context is too large for the session start, a second hook adds the
-confirmed decisions and pins a prompt names (several words of a decision, for example backup and PITR on production) right before the agent answers. A prompt without a
+confirmed decisions a prompt names (three words of a decision, for example backup, PITR and production) right before the agent answers. A prompt without a
 match is checked only against a local index of salted word hashes; nothing leaves the computer and the key is not read. On a match
 the plugin fetches at most 3 entries (one plan unit each, at most 10 per session) and keeps the injected lines for 15 minutes.
 
