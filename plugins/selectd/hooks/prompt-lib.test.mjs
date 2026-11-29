@@ -149,18 +149,23 @@ test("SessionStart passes the index terms to onIndex (fresh fetch and cache hit)
 });
 
 // process level: the real hook script with a no-match prompt never touches the credential store (Windows: DPAPI blob absent)
-test("hook script: no match -> prints nothing, exits 0, median under 250 ms", { skip: process.platform !== "win32" }, () => {
+// review 29.11.: relative bound - a loaded machine slows node itself (node -e 1 measured 0.74 s under Docker load), so the hook is
+// compared with a bare node start measured in the same loop; a credential-store read alone would add 200 ms or more.
+test("hook script: no match -> prints nothing, exits 0, at most 150 ms over a bare node start (median)", { skip: process.platform !== "win32" }, () => {
   const base = dir(); const sel = join(base, "selectd"); mkdirSync(sel, { recursive: true }); writeIndex(sel, KEY_A, INDEX, Date.now());
   const script = fileURLToPath(new URL("./prompt-context.mjs", import.meta.url));
-  const times = [];
-  for (let i = 0; i < 5; i++) {
-    const t0 = performance.now();
+  const hook = [], bare = [];
+  for (let i = 0; i < 7; i++) {
+    let t0 = performance.now();
+    spawnSync(process.execPath, ["-e", "0"], { encoding: "utf8", timeout: 10000 });
+    bare.push(performance.now() - t0);
+    t0 = performance.now();
     const r = spawnSync(process.execPath, [script], { input: JSON.stringify({ prompt: "refactor the button", session_id: "p" }), encoding: "utf8", timeout: 10000, env: { ...process.env, LOCALAPPDATA: base } });
-    times.push(performance.now() - t0);
+    hook.push(performance.now() - t0);
     assert.equal(r.status, 0); assert.equal(r.stdout, "");
   }
-  times.sort((a, b) => a - b);
-  assert.ok(times[2] < 250, `median ${times[2].toFixed(0)} ms`);
+  const med = (xs) => [...xs].sort((x, y) => x - y)[3];
+  assert.ok(med(hook) - med(bare) < 150, `hook median ${med(hook).toFixed(0)} ms, bare node ${med(bare).toFixed(0)} ms`);
 });
 
 test("review 29.11.: a per-item limit refusal starts the cooldown and the failed id is not fetched again in the same session", async () => {
