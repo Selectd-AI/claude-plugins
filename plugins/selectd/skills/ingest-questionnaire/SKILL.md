@@ -1,6 +1,6 @@
 ---
 name: ingest-questionnaire
-description: Reads a filled-in security questionnaire the user provides (cyber-insurance questionnaire, customer security questionnaire, self-assessment) and proposes its company-wide answers to Selectd as facts for confirmation. Use ONLY when the user explicitly asks to import a questionnaire into Selectd.
+description: Reads an already filled-in security questionnaire the user provides (cyber-insurance questionnaire, completed customer questionnaire, self-assessment) and proposes its company-wide answers to Selectd as facts for confirmation. Use ONLY when the user explicitly asks to import a filled-in questionnaire into Selectd. Do NOT use to answer an unfilled/outbound customer security questionnaire or RFI from the Brain (use questionnaire-check instead).
 ---
 
 # Read a security questionnaire into the Security Brain
