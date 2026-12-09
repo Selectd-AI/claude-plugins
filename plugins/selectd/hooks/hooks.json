@@ -32,6 +32,18 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/rfi-guard.mjs\" || exit 2",
+            "timeout": 5,
+            "onFailure": "block"
+          }
+        ]
+      }
     ]
   }
 }
