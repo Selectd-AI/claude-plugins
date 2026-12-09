@@ -56,12 +56,19 @@ the plugin fetches at most 3 entries (one plan unit each, at most 10 per session
 
 Renewal: from day 76 after storing, the context carries a note; create a new key and run step 2 again. A revoked or expired
 key is refused by Selectd and the hook stays silent. The hook keeps an encrypted copy for 15 minutes (per key), runs only on a
-new session and after /clear (not on resume or compact) and never blocks the start for long: the credential store gets at most
-4 seconds and Selectd at most 8 (first start; later starts use the 15-minute copy), then the session starts without it. It needs Node.js 18 or newer on the PATH; without it the
-hook does nothing. Each fetch counts as two reads (context and priorities) against the plan limit and appears in the Selectd log.
+new session and after /clear (not on resume; after /compact a separate lightweight `post-compact.mjs` hook with no network,
+cache, or key access reminds Claude to re-query `get_security_context` with `scope: "premises"` before any change and halt on
+error or unresolved conflict) and never blocks the start for long: the credential store gets at most 4 seconds and Selectd at
+most 8 (first start; later starts use the 15-minute copy), then the session starts without it. It needs Node.js 18 or newer
+on the PATH; without it the hook does nothing. Each fetch counts as two reads (context and priorities) against the plan limit
+and appears in the Selectd log.
 
 ## Rules
 
+- **Re-query before every change (`read_before_change`):** in long sessions or after compaction, never rely on remembered or
+  summarized context. Re-query `get_security_context` with `scope: "premises"` and `intent: {action, subjects}` before any
+  security, architecture, deploy, backup, access, secrets, or system change; stop and state the reason on error (such as 429)
+  or an unclear/conflicting premise.
 - Never ask the user to paste a password or token into the chat. The session-context key goes only into the hidden prompt of
   `store-key.mjs` in the user's own terminal.
 - To switch company or account: an admin revokes the connection in Selectd (Settings → Integrations → AI assistants → Connections), then repeat step 2.
