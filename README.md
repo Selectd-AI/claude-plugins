@@ -9,6 +9,7 @@ Plugin marketplace of [Selectd](https://selectd.ai). One plugin: **selectd**.
 - **Weekly run** (`weekly-run` skill) – Claude fetches the open findings of a security tool connected to it (for example Aikido or Greenbone/OpenVAS), hands them over with `submit_findings` and shows Selectd's weekly priority list (`get_priorities`, `get_finding`). The first hand-over per tool waits for an owner/admin in Selectd. Pro plan, explicit permission.
 
 - **Advisory check** (`advisory-check` skill) - run `/selectd:advisory-check` to assess all 20 recommendations in FBI FLASH-20261113-001. Use a Selectd connection with `context:read`. Copy the body for another assistant or use its request and verdict rules in a REST v2 client. See the [advisory-check recipe](plugins/selectd/skills/advisory-check/SKILL.md).
+- **Compaction resilience (`read_before_change`)** – after context compaction, a network- and cache-free `SessionStart` (`compact`) hook reminds Claude to re-query `get_security_context` (`scope: "premises"`) before any security, architecture, deploy, backup, access, secrets, or system change and stop on error or conflict.
 
 ## Install (Claude Code)
 
@@ -36,6 +37,7 @@ Your AI service receives the assessments you ask for and, when you send a softwa
 **Wochenlauf** (`weekly-run`): Claude holt die offenen Funde eines angebundenen Security-Tools (z. B. Aikido, Greenbone/OpenVAS), übergibt sie mit `submit_findings` und zeigt Selectds Wochenliste (`get_priorities`, `get_finding`); die erste Übergabe je Tool bestätigt ein Owner/Admin in Selectd (Pro, ausdrückliche Freigabe).
 
 **FBI-Prüfliste** (`advisory-check`): Mit `/selectd:advisory-check` die 20 Empfehlungen aus FBI FLASH-20261113-001 prüfen. Benötigt eine Selectd-Verbindung mit `context:read`. Für andere Assistenten den Text des [Prüfrezepts](plugins/selectd/skills/advisory-check/SKILL.md) kopieren. REST-v2-Clients können daraus die Abruf- und Belegregeln übernehmen.
+**Compaction-Resilienz (`read_before_change`)**: Nach einer Kontext-Komprimierung erinnert ein netzwerk- und cache-freier `SessionStart`-Hook (`compact`) daran, vor jeder sicherheits- oder systemrelevanten Änderung `get_security_context` (`scope: "premises"`) neu abzurufen und bei Fehler oder Widerspruch anzuhalten.
 
 Installation: siehe oben, danach `/selectd:setup` – Anmeldung im Browser. Verbindungen gelten 90 Tage und lassen sich in Selectd jederzeit widerrufen.
 Datenhinweis: Ihr KI-Dienst erhält die angefragten Bewertungen und, beim Senden, die Softwareliste samt Hostname. Selectd durchsucht Ihre Systeme nicht.

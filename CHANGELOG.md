@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.1 (unreleased)
+- **Compaction resilience (`read_before_change`, post-compact hook):** adds `plugins/selectd/hooks/post-compact.mjs` on `SessionStart`
+  (`matcher: "compact"`), network-, cache-, and credential-free, reminding Claude after context compaction to re-query
+  `get_security_context` (`scope: "premises"` with `action` and `subjects`) before any change and halt on errors (`429`) or
+  unresolved conflicts/needs. Documented in `skills/setup/SKILL.md` and `README.md`. Marketplace `ref`/`sha` remain at `v0.7.0`
+  until release.
+
 ## 0.7.0 (2026-11-29)
 - **Prompt context (new, opt-in with the session key):** a UserPromptSubmit hook adds the confirmed (or review-due) decisions a
   prompt refers to when the session overview had to shorten or leave them out (shortened reasons count). A decision needs three
