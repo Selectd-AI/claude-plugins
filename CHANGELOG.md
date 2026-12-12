@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1 (unreleased)
+
+- Windows session and prompt hooks now let Windows PowerShell discover its own credential cmdlets when launched from PowerShell 7.
+
 ## 0.8.0 (2026-12-12)
 
 - **Questionnaire check.** Review an unfilled customer security questionnaire or RFI in an isolated read-only session. The result is an internal decision template with sources and gaps. No responses are sent to customers.
