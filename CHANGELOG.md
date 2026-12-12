@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0 (unreleased)
+
+- **Questionnaire check.** Review an unfilled customer security questionnaire or RFI in an isolated read-only session. The result is an internal decision template with sources and gaps. No responses are sent to customers.
+- **Prompt context.** The v2 index matches German and English terms in decisions and current measures. Each prompt can fetch up to three items, with a limit of ten per session. A transient failure can be retried on the next matching prompt.
+- **Session privacy.** The plugin no longer replays cached decision lines or a stale overview. A second start during the 15-minute cooldown shows a notice without fetching company data. After the cooldown an authorized refresh is required.
+
 ## 0.7.1 (2026-12-09 - released after asa-agent-api v110 went live)
 - **Compaction resilience (`read_before_change`, post-compact hook):** adds `plugins/selectd/hooks/post-compact.mjs` on `SessionStart`
   (`matcher: "compact"`), network-, cache-, and credential-free, reminding Claude after context compaction to re-query
