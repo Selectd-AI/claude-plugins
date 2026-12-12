@@ -10,6 +10,7 @@ const hookPath = fileURLToPath(new URL("./post-compact.mjs", import.meta.url));
 test("post-compact emits SessionStart additionalContext only for source=compact", () => {
   const out = buildPostCompactOutput(JSON.stringify({ hook_event_name: "SessionStart", source: "compact" }));
   assert.ok(out);
+  assert.match(out, /export:agent_rules/);
   const parsed = JSON.parse(out);
   assert.equal(parsed.hookSpecificOutput.hookEventName, "SessionStart");
   assert.equal(parsed.hookSpecificOutput.additionalContext, COMPACTION_GUARD_TEXT);

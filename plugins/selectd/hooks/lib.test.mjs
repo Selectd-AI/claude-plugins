@@ -78,7 +78,10 @@ test("expiry note from day 76 after storing, and the hook output is the SessionS
   const d = dir(); writeMeta(d, { storedAt: "2026-01-01T00:00:00Z" });
   const t = await sessionText({ store: store(KEY_A), dir: d, now: stored + 80 * day, fetchImpl: () => reply(200, { status: "ok", text: "CTX", etag: null }) });
   assert.match(t, /^CTX\nNote for the user/);
-  assert.deepEqual(JSON.parse(hookOutput("T")), { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: "T" } });
+  const start = JSON.parse(hookOutput("T")).hookSpecificOutput;
+  assert.equal(start.hookEventName, "SessionStart");
+  assert.ok(start.additionalContext.startsWith("T\n"));
+  assert.match(start.additionalContext, /export:agent_rules.*scope: premises/);
 });
 
 test("key store passes the key only on stdin, never as an argument (all three platforms)", () => {
@@ -181,5 +184,7 @@ test("two SessionStart processes: cooldown reaches user and agent without a seco
   assert.equal(next.hookSpecificOutput.hookEventName, "SessionStart");
   assert.match(next.hookSpecificOutput.additionalContext, /not refreshed.*get_security_context/);
   assert.doesNotMatch(JSON.stringify(next), /PRIVATE|selectd_company_context|sak_/);
+  assert.match(next.hookSpecificOutput.additionalContext, /scope: export:agent_rules.*scope: premises/);
+  assert.doesNotMatch(next.systemMessage, /export:agent_rules/);
   assert.match(next.systemMessage, /Selectd.*15/);
 });

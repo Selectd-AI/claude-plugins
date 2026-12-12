@@ -87,3 +87,7 @@ For every unresolved requirement, give a next check and classify the gap by caus
 ## 3. Return the assessment
 
 Use the user's language. Start with counts for **Yes, No, Unknown and Not applicable** that add up to 20. Report gap reasons separately. Give up to three next checks, each with a suggested role such as cloud administrator, IAM owner or incident lead. Then show each ID once in order, with status, company or system scope, source and date if evidenced, and the next check for any unresolved item. Mark partial evidence as partial. Exclude credentials, names of individual users and raw logs. Link the fixed advisory reference for the recommendations and cite Selectd read receipts for company evidence where available.
+
+## If asked to make a change
+
+This review does not authorize changes. Before a change, call get_security_context with scope: export:agent_rules and separately scope: premises with action and subjects. Use live rules, never a cached file alone. Stop on errors, omissions, truncation or conflicts.

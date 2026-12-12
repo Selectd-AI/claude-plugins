@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 export const COMPACTION_GUARD_TEXT =
   "<selectd_compaction_guard>Context was compacted; earlier get_security_context results may be stale or missing. " +
   "Before any security, architecture, deploy, backup, access, secrets, or system change, call get_security_context " +
-  "(scope: premises with action and subjects) and verify a fresh result. On error (429/blocked) or unclear/conflicting premise, " +
+  "(scope: premises with action and subjects) and separately scope: export:agent_rules. Stop on omitted or truncated rules. On error (429/blocked) or unclear/conflicting premise, " +
   "stop the change and state the reason.</selectd_compaction_guard>";
 
 /** Returns SessionStart additionalContext payload strictly for source="compact", or null otherwise. */

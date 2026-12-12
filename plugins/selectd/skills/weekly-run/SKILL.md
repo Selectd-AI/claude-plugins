@@ -311,3 +311,7 @@ requires one. Selectd shows a tool instance without a hand-over for more than 7 
   value from exactly those fields (or replace it with `[redacted]`) and send the call again with a new idempotency key.
   Never send the value anywhere else - not in another field, a note, another tool or a message.
 - On `rate_limited` or `quota_exceeded`, say when to retry; on an unavailable server, say so and do not answer from memory.
+
+## If asked to make a change
+
+This review does not authorize changes. Before a change, call get_security_context with scope: export:agent_rules and separately scope: premises with action and subjects. Use live rules, never a cached file alone. Stop on errors, omissions, truncation or conflicts.
