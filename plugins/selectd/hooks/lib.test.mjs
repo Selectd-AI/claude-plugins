@@ -1,12 +1,12 @@
 // node --test plugins/selectd/hooks/lib.test.mjs  (no network, no real credential store)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cleanKeyInput, HTTP_TIMEOUT_MS, removeAllCaches, storeAndVerify, cacheFile, decryptCache, encryptCache, expiryNote, hookOutput, keyStore, readCache, sessionText, writeCache, writeMeta, CACHE_TTL_MS, MAX_CONTEXT_CHARS } from "./lib.mjs";
+import { indexFile, cleanKeyInput, HTTP_TIMEOUT_MS, removeAllCaches, storeAndVerify, cacheFile, decryptCache, encryptCache, expiryNote, hookOutput, keyStore, readCache, sessionText, writeCache, writeMeta, CACHE_TTL_MS, MAX_CONTEXT_CHARS } from "./lib.mjs";
 
 const KEY_A = "sak_" + "a".repeat(64), KEY_B = "sak_" + "b".repeat(64);
 const dir = () => mkdtempSync(join(tmpdir(), "selectd-hook-"));
@@ -32,13 +32,16 @@ test("not set up or malformed key: nothing printed, no network", async () => {
   assert.equal(f.calls.length, 0);
 });
 
-test("fresh fetch prints the text and caches it; within 15 min no network; after it If-None-Match and 304 reuse", async () => {
+test("fresh fetch prints the text and caches it; within 15 min no replay or network; after it If-None-Match and 304 reuse", async () => {
   const d = dir(); const f = counter((_u, init) => init.headers["if-none-match"] ? reply(304) : reply(200, { status: "ok", text: "CTX", etag: '"e1"' }));
   assert.equal(await sessionText({ store: store(KEY_A), dir: d, now: 1000, fetchImpl: f }), "CTX");
-  assert.equal(await sessionText({ store: store(KEY_A), dir: d, now: 1000 + CACHE_TTL_MS - 1, fetchImpl: f }), "CTX");
+  const gap = await sessionText({ store: store(KEY_A), dir: d, now: 1000 + CACHE_TTL_MS - 1, fetchImpl: f });
+  assert.match(gap, /not refreshed/);
+  assert.doesNotMatch(gap, /CTX/);
   assert.equal(f.calls.length, 1);
   assert.equal(await sessionText({ store: store(KEY_A), dir: d, now: 1000 + CACHE_TTL_MS + 1, fetchImpl: f }), "CTX");
   assert.equal(f.calls.length, 2); assert.equal(f.calls[1][1].headers["if-none-match"], '"e1"');
+  assert.equal(f.calls[0][1].headers["x-selectd-prompt-index"], "2");
   assert.equal(f.calls[0][1].headers.authorization, `Bearer ${KEY_A}`); assert.equal(f.calls[0][1].method, "POST");
 });
 
@@ -49,10 +52,12 @@ test("401 deletes the cache and prints nothing; not_available prints nothing", a
   assert.equal(await sessionText({ store: store(KEY_A), dir: dir(), fetchImpl: () => reply(200, { status: "not_available" }) }), null);
 });
 
-test("network failure or timeout: stale cache up to 24 h, otherwise nothing; never throws", async () => {
+test("network failure or timeout: no stale context; never throws", async () => {
   const d = dir(); writeCache(d, KEY_A, { text: "STALE", etag: null, fetchedAt: 0 });
+  writeFileSync(indexFile(d), "{}");
   const boom = () => Promise.reject(new Error("offline"));
-  assert.equal(await sessionText({ store: store(KEY_A), dir: d, now: CACHE_TTL_MS + 5, fetchImpl: boom }), "STALE");
+  assert.equal(await sessionText({ store: store(KEY_A), dir: d, now: CACHE_TTL_MS + 5, fetchImpl: boom }), null);
+  assert.equal(existsSync(indexFile(d)), false, "no stale index after refresh failure");
   assert.equal(await sessionText({ store: store(KEY_A), dir: d, now: 25 * 3600 * 1000, fetchImpl: boom }), null);
   const hang = (_u, init) => new Promise((_r, rej) => init.signal.addEventListener("abort", () => rej(new Error("aborted"))));
   const t0 = Date.now();
@@ -111,3 +116,70 @@ test("review 2: bracketed paste and other escape sequences around the key are re
 });
 
 test("review 2: the Selectd call gets 8 s (Prod overview measured 3.6-7.4 s warm)", () => { assert.equal(HTTP_TIMEOUT_MS, 8000); });
+
+test("v2 upgrade bypasses old v1 ETag once; fallback to an older server retains the cache TTL", async () => {
+  const d = dir(), index = { v: 1, entries: [] };
+  writeCache(d, KEY_A, { index, text: "legacy", etag: '"legacy"', fetchedAt: 100 });
+  const f = counter(() => reply(200, { status: "ok", text: "fresh", index, etag: '"fresh"' }));
+  assert.equal(await sessionText({ store: store(KEY_A), dir: d, now: 200, fetchImpl: f }), "fresh");
+  assert.match(await sessionText({ store: store(KEY_A), dir: d, now: 300, fetchImpl: f }), /not refreshed/);
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0][1].headers["if-none-match"], undefined);
+  const retry = counter(() => reply(200, { status: "ok", text: "v2", index: {v:2, entries:[]} }));
+  assert.equal(await sessionText({ store: store(KEY_A), dir: d, now: 201 + CACHE_TTL_MS, fetchImpl: retry }), "v2");
+  assert.equal(retry.calls[0][1].headers["if-none-match"], undefined);
+  assert.equal(readCache(d, KEY_A).index.v, 2);
+});
+
+test("review: refresh failure and renewal note never push a legacy context past the client ceiling", async () => {
+  const d = dir(), now = Date.parse("2026-03-25T00:00:00Z");
+  writeMeta(d, { storedAt: "2026-01-01T00:00:00Z" });
+  writeCache(d, KEY_A, { text: "x".repeat(9400), fetchedAt: now - CACHE_TTL_MS - 1, etag: '"old"' });
+  const t = await sessionText({ store: store(KEY_A), dir: d, now, fetchImpl: () => reply(503, {}) });
+  assert.equal(t, null);
+  const logs = [];
+  const fresh = await sessionText({ store: store(KEY_A), dir: d, now, log: msg => logs.push(msg),
+    fetchImpl: () => reply(200, { status: "ok", text: "z".repeat(MAX_CONTEXT_CHARS) }) });
+  assert.equal(fresh, "z".repeat(MAX_CONTEXT_CHARS));
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /renew/i);
+});
+
+test("two SessionStart processes: cooldown reaches user and agent without a second read or cached data", () => {
+  const root = dir();
+  const data = join(root, "selectd");
+  mkdirSync(data);
+  writeFileSync(join(data, "session-key.dpapi"), "fixture");
+  const script = fileURLToPath(new URL("./session-context.mjs", import.meta.url));
+  // Isolate both OS credential access and HTTP before loading the actual hook.
+  const setup = `
+    import child from "node:child_process";
+    import { syncBuiltinESMExports } from "node:module";
+    import { appendFileSync } from "node:fs";
+    child.spawnSync = () => ({ status: 0, stdout: "sak_" + "a".repeat(64) });
+    syncBuiltinESMExports();
+    globalThis.fetch = async () => {
+      appendFileSync("reads", "1");
+      return Response.json({status:"ok", text:"<selectd_company_context>PRIVATE</selectd_company_context>",
+        index:{v:2, entries:[]}, etag:'"demo"'});
+    };
+  `;
+  const start = () => {
+    const run = spawnSync(process.execPath, ["--import", "data:text/javascript," + encodeURIComponent(setup), script], {
+      cwd: root, encoding: "utf8", timeout: 15000,
+      env: { ...process.env, LOCALAPPDATA: root, XDG_CACHE_HOME: root },
+    });
+    assert.equal(run.status, 0);
+    assert.equal(run.stderr, "");
+    return JSON.parse(run.stdout);
+  };
+  const initial = start();
+  assert.match(initial.hookSpecificOutput.additionalContext, /PRIVATE/);
+  assert.equal(initial.systemMessage, undefined);
+  const next = start();
+  assert.equal(readFileSync(join(root, "reads"), "utf8"), "1");
+  assert.equal(next.hookSpecificOutput.hookEventName, "SessionStart");
+  assert.match(next.hookSpecificOutput.additionalContext, /not refreshed.*get_security_context/);
+  assert.doesNotMatch(JSON.stringify(next), /PRIVATE|selectd_company_context|sak_/);
+  assert.match(next.systemMessage, /Selectd.*15/);
+});

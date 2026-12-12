@@ -37,9 +37,10 @@ The Selectd MCP server (`selectd`) uses a browser sign-in (OAuth). No token is c
 
 ## Session context (optional, Pro)
 
-With a read-only key the plugin loads the company security context once at the start of each Claude Code session (a
-SessionStart hook, at most about 9,000 characters: pins, confirmed decisions with their reasons, current measures, systems,
-top priorities). The agent then answers from it directly instead of fetching it first. Without a key the hook prints nothing.
+With a read-only key, SessionStart loads a security overview. The updated server limits the text to 4,500 UTF-8 bytes.
+It includes pins, coverage gaps, decision previews, measure counts, warnings and priorities. Supabase Advisor priorities can
+include a project reference and a point ID. Verify code at its source and load missing details with `get_security_context`
+or `get_finding`. Without a key, the hook stays silent.
 
 1. An owner or admin creates a key in Selectd under Settings → Integrations → AI assistants with ONLY the permissions
    **context:read** and **priorities:read** (no submitting permission), valid for up to 90 days. It is shown once.
@@ -49,17 +50,21 @@ top priorities). The agent then answers from it directly instead of fetching it 
    Windows DPAPI for the current user). Without a credential store nothing is stored.
 3. The next Claude Code session starts with the context. Remove everything with `node "<plugin folder>/hooks/store-key.mjs" --remove`.
 
-**Prompt context (same key, 0.7.0):** when the company's context is too large for the session start, a second hook adds the
-confirmed decisions a prompt names (three words of a decision, for example backup, PITR and production) right before the agent answers. A prompt without a
-match is checked only against a local index of salted word hashes; nothing leaves the computer and the key is not read. On a match
-the plugin fetches at most 3 entries (one plan unit each, at most 10 per session) and keeps the injected lines for 15 minutes.
+**Prompt context** uses the same key. The v2 index matches English and German security terms in shortened decisions
+and current measures. Alongside direct matches, the plugin can select one additional item by topic and technical context
+when the evidence identifies a single entry. A system name alone cannot trigger a request. Older servers support decisions only.
+The plugin checks a local index of salted hashes. On a miss it sends nothing and leaves the credential store untouched.
+On a hit it sends up to three item IDs to Selectd. Each fetched item uses one plan unit, up to ten per session.
+Decision and measure lines are fetched with current permissions and never replayed locally. Within a session, repeat
+fetches of the same measure are suppressed for at least 60 seconds. Each new retrieval checks the current state.
+A failed or stale linked check returns a warning. A confirmed measure does not close a finding or accept risk.
 
 Renewal: from day 76 after storing, the context carries a note; create a new key and run step 2 again. A revoked or expired
-key is refused by Selectd and the hook stays silent. The hook keeps an encrypted copy for 15 minutes (per key), runs only on a
+key is refused by Selectd and the hook stays silent. The hook keeps an encrypted copy for conditional requests (per key), runs only on a
 new session and after /clear (not on resume; after /compact a separate lightweight `post-compact.mjs` hook with no network,
 cache, or key access reminds Claude to re-query `get_security_context` with `scope: "premises"` before any change and halt on
 error or unresolved conflict) and never blocks the start for long: the credential store gets at most 4 seconds and Selectd at
-most 8 (first start; later starts use the 15-minute copy), then the session starts without it. It needs Node.js 18 or newer
+most 8. During the 15-minute cooldown you see a short notice and Claude receives a reminder to check current evidence. No cached company data is shown and no extra SessionStart reads are charged. Afterward the hook requires a fresh response or authorized 304. A failed refresh displays nothing. It needs Node.js 18 or newer
 on the PATH; without it the hook does nothing. Each fetch counts as two reads (context and priorities) against the plan limit
 and appears in the Selectd log.
 

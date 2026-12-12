@@ -7,9 +7,11 @@ import { sweepItems, writeIndex } from "./prompt-lib.mjs";
 const dir = dataDir();
 try {
   try { sweepItems(dir, Date.now()); } catch { /* best effort */ }
+  let cooldown = false;
   const text = await sessionText({ store: keyStore({ dir }), dir, log: (m) => process.stderr.write(`selectd: ${m}\n`),
+    onCooldown: () => { cooldown = true; },
     onIndex: (apiKey, index, at) => writeIndex(dir, apiKey, index, at) });
-  if (text) process.stdout.write(hookOutput(text));
+  if (text) process.stdout.write(hookOutput(text, cooldown));
 } catch {
   // fail-open: never block or break the session start
 }

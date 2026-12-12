@@ -1,0 +1,52 @@
+[
+  { "in": "GitHub GitLab github", "out": ["github", "gitlab"] },
+  {
+    "in": "Not-Aus, Notabschaltung emergency",
+    "out": [
+      "emergency"
+    ]
+  },
+  {
+    "in": "Datenbank-Backup Sicherung Datensicherung",
+    "out": [
+      "database",
+      "backup"
+    ]
+  },
+  {
+    "in": "Dienstleister, Anbieter Provider VENDOR",
+    "out": [
+      "vendor"
+    ]
+  },
+  {
+    "in": "Zugängen Zugriff Geheimnisse Secrets",
+    "out": [
+      "access",
+      "secret"
+    ]
+  },
+  {
+    "in": "Ansichten VIEW Berechtigung grant permission",
+    "out": [
+      "view",
+      "permission"
+    ]
+  },
+  {
+    "in": "CVE-2026-12345, ghsa-jfh8-c2jp-5v3q",
+    "out": [
+      "cve-2026-12345",
+      "ghsa-jfh8-c2jp-5v3q"
+    ]
+  },
+  {
+    "in": "Not Aus und Notizen, unsicher und Aussicht",
+    "out": [
+      "emergency",
+      "notizen",
+      "unsicher",
+      "aussicht"
+    ]
+  }
+]

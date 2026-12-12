@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { indexFile, itemsDir, keyId, removeAllCaches, sessionText } from "./lib.mjs";
-import { cleanLine, indexTokens, ITEM_TTL_MS, itemsDirUsable, matchPrompt, MAX_FETCHES_PER_SESSION, promptText, readIndex, readJson, sweepItems, writeIndex } from "./prompt-lib.mjs";
+import { concepts, cleanLine, indexTokens, ITEM_TTL_MS, itemsDirUsable, matchPrompt, MAX_FETCHES_PER_SESSION, promptText, readIndex, readJson, sweepItems, writeIndex } from "./prompt-lib.mjs";
 
 const KEY_A = "sak_" + "a".repeat(64), KEY_B = "sak_" + "b".repeat(64);
 const dir = () => mkdtempSync(join(tmpdir(), "selectd-prompt-"));
@@ -64,7 +64,7 @@ test("no match: no credential store, no network, nothing printed", async () => {
   assert.equal(store.calls, 0); assert.equal(f.calls.length, 0);
 });
 
-test("match + miss: store read once, one call with the ids, framed output; the item cache serves the next session without store or network", async () => {
+test("match + miss: store read once, one call with the ids, framed output; next session must reauthorize", async () => {
   const d = setup(); const store = storeOf(KEY_A);
   const f = counter((_u, init) => reply(200, okItems(JSON.parse(init.body).ids)));
   const t = await promptText({ input: { prompt: "backup pitr production", session_id: "s1" }, store, dir: d, now: NOW, fetchImpl: f });
@@ -75,9 +75,9 @@ test("match + miss: store read once, one call with the ids, framed output; the i
   assert.equal(f.calls[0][1].headers.authorization, `Bearer ${KEY_A}`);
   const store2 = storeOf(KEY_A); const f2 = counter(() => reply(200, okItems([])));
   const t2 = await promptText({ input: { prompt: "backup pitr production", session_id: "s2" }, store: store2, dir: d, now: NOW + 60_000, fetchImpl: f2 });
-  assert.equal(t2, t); assert.equal(store2.calls, 0); assert.equal(f2.calls.length, 0);
+  assert.equal(t2, null); assert.equal(store2.calls, 1); assert.equal(f2.calls.length, 1);
   const t3 = await promptText({ input: { prompt: "backup pitr production", session_id: "s3" }, store: store2, dir: d, now: NOW + ITEM_TTL_MS + 1, fetchImpl: f2 });
-  assert.equal(t3, null, "expired cache -> fetch again (stub answers no items)"); assert.equal(store2.calls, 1);
+  assert.equal(t3, null, "expired cache -> fetch again (stub answers no items)"); assert.equal(store2.calls, 2);
 });
 
 test("same session: an entry shown in the last prompts is not added again", async () => {
@@ -108,11 +108,12 @@ test("429 starts a session cooldown (Retry-After); 401 removes the prompt state;
   assert.equal(many.calls.reduce((n, c) => n + JSON.parse(c[1].body).ids.length, 0) <= MAX_FETCHES_PER_SESSION, true);
 });
 
-test("tampered or foreign files: wrong id, oversized or expired item counts as a miss and is deleted; lines are re-cleaned; symlinked index ignored", async (t) => {
+test("tampered or foreign files: legacy plaintext ignored; lines are re-cleaned; symlinked index ignored", async (t) => {
   const d = setup(); mkdirSync(itemsDir(d), { recursive: true });
   const f = counter((_u, init) => reply(200, okItems(JSON.parse(init.body).ids)));
   await promptText({ input: { prompt: "backup pitr production", session_id: "a" }, store: storeOf(KEY_A), dir: d, now: NOW, fetchImpl: f });
-  const file = readdirSync(itemsDir(d)).find((n) => !n.startsWith("session-"));
+  assert(readdirSync(itemsDir(d)).every(n => n.startsWith("session-")));
+  const file = "legacy.json";
   writeFileSync(join(itemsDir(d), file), JSON.stringify({ id: D(9), fetchedAt: NOW, lines: ["x"] }));
   await promptText({ input: { prompt: "backup pitr production", session_id: "b" }, store: storeOf(KEY_A), dir: d, now: NOW + 1, fetchImpl: f });
   assert.equal(f.calls.length, 2, "foreign item file -> refetch");
@@ -136,13 +137,13 @@ test("sweep and removal: expired items and old session files go; removeAllCaches
   assert.equal(existsSync(indexFile(d)), false); assert.equal(existsSync(itemsDir(d)), false);
 });
 
-test("SessionStart passes the index terms to onIndex (fresh fetch and cache hit) and 401 removes the prompt state", async () => {
+test("SessionStart passes the index terms to onIndex (fresh fetch and authorized 304) and 401 removes the prompt state", async () => {
   const d = dir(); const got = [];
   const onIndex = (k, idx, at) => got.push([k, idx?.entries?.length ?? null, at]);
   const store = { get: () => KEY_A };
-  await sessionText({ store, dir: d, now: 1000, onIndex, fetchImpl: () => reply(200, { status: "ok", text: "CTX", etag: null, index: INDEX }) });
-  await sessionText({ store, dir: d, now: 2000, onIndex, fetchImpl: () => reply(500, {}) });
-  assert.deepEqual(got, [[KEY_A, 4, 1000], [KEY_A, 4, 1000]]);
+  await sessionText({ store, dir: d, now: 1000, onIndex, fetchImpl: () => reply(200, { status: "ok", text: "CTX", etag: '"v1"', index: { ...INDEX, v: 2 } }) });
+  await sessionText({ store, dir: d, now: 2000000, onIndex, fetchImpl: (_url, init) => init.headers["if-none-match"] ? reply(304) : reply(400, {}) });
+  assert.deepEqual(got, [[KEY_A, 4, 1000], [KEY_A, 4, 2000000]]);
   writeIndex(d, KEY_A, INDEX, 1000);
   await sessionText({ store, dir: d, now: 10 ** 9, onIndex, fetchImpl: () => reply(401, {}) });
   assert.equal(existsSync(indexFile(d)), false);
@@ -180,7 +181,7 @@ test("review 29.11.: a per-item limit refusal starts the cooldown and the failed
   assert.equal(nf.calls.length, 1, "a not_found id is remembered for the last prompts");
 });
 
-test("review 29.11.: without a session id only cache hits are served (no store read, no call)", async () => {
+test("review 29.11.: without a session id the hook stays silent (no store read, no call)", async () => {
   const d = setup(); const store = storeOf(KEY_A); const f = counter(() => reply(200, okItems([D(1)])));
   assert.equal(await promptText({ input: { prompt: "backup pitr production" }, store, dir: d, now: NOW, fetchImpl: f }), null);
   assert.equal(store.calls, 0); assert.equal(f.calls.length, 0);
@@ -219,4 +220,130 @@ test("review 29.11.: readJson reads only the file it checked (another inode or a
   let closed = 0;
   readJson("x", 100, { ...fakeFs(file(1), file(2)), closeSync: () => { closed++; } });
   assert.equal(closed, 1, "the descriptor is closed on refusal");
+});
+
+test("v2 concepts match the server and do not duplicate synonyms", () => {
+  for (const f of JSON.parse(readFileSync(new URL("./prompt-concepts.fixture.json", import.meta.url), "utf8"))) {
+    assert.deepEqual(concepts(f.in), f.out);
+  }
+});
+
+test("v2: system and rationale alone stay silent, a specific pair matches once, no plaintext on disk", async () => {
+  const d = dir(), id = D(1).replace("topic_statement:", "measure:");
+  const source = { v: 2, entries: [{ id, kind: "measure", terms: ["database", "backup"], support: ["payroll", "pitr"] },
+    { id: SYS, kind: "system", terms: ["payroll", "pitr"] }] };
+  writeIndex(d, KEY_A, source, NOW);
+  const raw = readFileSync(indexFile(d), "utf8");
+  assert.doesNotMatch(raw, /payroll|backup|database|pitr|system:/);
+  const ix = readIndex(d, NOW);
+  for (const q of ["Payroll PITR", "Backup Sicherung Datensicherung", "Payroll Backup", "Not-Aus"]) assert.deepEqual(matchPrompt(ix, q), []);
+  assert.deepEqual(matchPrompt(ix, "Datenbank-Backup"), [id]);
+  const fetchImpl = counter(() => reply(200, okItems([id])));
+  const opts = { store: storeOf(KEY_A), dir: d, now: NOW, fetchImpl };
+  for (const session_id of ["first", "second"]) {
+    assert(await promptText({ ...opts, input: { session_id, prompt: "Datenbank-Backup" } }));
+  }
+  assert.equal(fetchImpl.calls.length, 2, "revalidate measures instead of replaying a potentially revoked control");
+});
+
+test("v2: security IDs outrank word matches, support breaks ties and at most three IDs are returned", () => {
+  const d = dir();
+  const entries = [1, 2, 3, 4].map((i) => ({
+    id: D(i), kind: "decision", terms: ["database", "backup"], support: i === 4 ? ["dnssec"] : [],
+  }));
+  entries.push({ id: D(5), kind: "decision", terms: ["cve-2026-12345"], support: [] });
+  writeIndex(d, KEY_A, { v: 2, entries }, NOW);
+  const ix = readIndex(d, NOW);
+  assert.deepEqual(matchPrompt(ix, "CVE-2026-12345 Datenbank-Backup DNSSEC"), [D(5), D(4), D(1)]);
+  assert.deepEqual(matchPrompt(ix, "backup backup backups Sicherung DNSSEC"), []);
+});
+
+test("review: after five other hits suppress same-session measure bursts without replaying plaintext", async () => {
+  const d = dir(), id = D(1).replace("topic_statement:", "measure:");
+  const entries = [{ id, kind: "measure", terms: ["database", "backup"] },
+    ...Array.from({ length: 5 }, (_, i) => ({ id: D(i + 2), kind: "decision", terms: ["dnssec", "record" + i] }))];
+  writeIndex(d, KEY_A, { v: 2, entries }, NOW);
+  const f = counter((_u, init) => reply(200, okItems(JSON.parse(init.body).ids)));
+  const store = storeOf(KEY_A);
+  const ask = (prompt, elapsed) => promptText({ input: { prompt, session_id: "one" }, dir: d, now: NOW + elapsed, store, fetchImpl: f });
+  assert.ok(await ask("Datenbank-Backup", 0));
+  for (let i = 0; i < 5; i++) assert.ok(await ask("dnssec record" + i, 1000 + i));
+  assert.equal(await ask("Datenbank-Backup", 59999), null);
+  assert.equal(f.calls.length, 6);
+  assert.equal(store.calls, 6);
+  assert.ok(await ask("Datenbank-Backup", 60000));
+  assert.equal(f.calls.length, 7);
+});
+
+test("v2: local intent needs an anchor and a unique primary evidence pair", () => {
+  const d = dir();
+  const entry = (i, terms, support = []) => ({ id: D(i), kind: "decision", terms, support });
+  const match = (entries, q) => {
+    writeIndex(d, KEY_A, { v: 2, entries }, NOW);
+    return matchPrompt(readIndex(d, NOW), q);
+  };
+  const b = entry(1, ["backup", "pitr"]);
+  assert.deepEqual(match([b], "Datensicherung und Wiederherstellung prüfen"), [D(1)]);
+  assert.deepEqual(match([b], "Backup"), []);
+  assert.deepEqual(match([entry(1, ["backup", "pitr", "azure"])], "AWS backup restore"), []);
+  assert.deepEqual(match([entry(1, ["backup", "database"], ["azure"])], "AWS database backup"), []);
+  assert.deepEqual(match([entry(1, ["backup", "database"], ["azure"])], "Azure database backup"), [D(1)]);
+  assert.deepEqual(match([b, entry(2, ["backup", "recovery"])], "Backup restore"), []);
+  assert.deepEqual(match([entry(1, ["backup"], ["pitr"])], "Backup restore"), []);
+  assert.deepEqual(match([entry(1, ["mfa", "platform"])], "Admin MFA bei Okta"), []);
+  assert.deepEqual(match([entry(1, ["mfa", "account"], ["okta"])], "Admin MFA bei Okta"), [D(1)]);
+  assert.deepEqual(match([entry(1, ["github", "branch"])], "Deploy via GitLab"), []);
+  assert.deepEqual(match([entry(1, ["github", "branch"])], "Deployment via GitHub"), [D(1)]);
+  assert.deepEqual(match([entry(1, ["canary", "exfiltration"])], "Köderfirma und Abflussalarm"), [D(1)]);
+  const direct = entry(3, ["github", "deployment", "approvals"]);
+  const related = entry(4, ["github", "secret"]);
+  const query = "GitHub deployment approvals";
+  assert.deepEqual(match([direct, related], query), [D(3), D(4)]);
+  assert.deepEqual(match([direct, related, entry(5, ["github", "branch"])], query), [D(3)]);
+  assert.deepEqual(match([direct, entry(6, ["gitlab", "secret"])], query), [D(3)]);
+  assert.deepEqual(match([b, entry(2, ["cve-2026-12345"])], "Backup restore CVE-2026-12345"), [D(2)]);
+});
+
+test("provider anchors use the same normalized words for CamelCase, provider names and mismatches", () => {
+  const d = dir();
+  const entries = [
+    { id: D(1), kind: "decision", terms: ["aws", "secret"] },
+    { id: D(2), kind: "decision", terms: ["github", "branch"] },
+    { id: D(3), kind: "decision", terms: ["azure", "backup", "database"] },
+  ];
+  writeIndex(d, KEY_A, { v: 2, entries }, NOW);
+  const ix = readIndex(d, NOW);
+  for (const prompt of ["aws key", "awsKey", "AWSKey"]) assert.deepEqual(matchPrompt(ix, prompt), [D(1)], prompt);
+  for (const prompt of ["GitHub deployment", "githubDeployment", "GitHubDeployment"]) {
+    assert.deepEqual(matchPrompt(ix, prompt), [D(2)], prompt);
+  }
+  for (const prompt of ["AWS database backup", "awsDatabase backup", "githubToken database backup", "GitHub database backup"]) {
+    assert.deepEqual(matchPrompt(ix, prompt), [], prompt);
+  }
+});
+
+test("a missing or revoked credential cannot replay a previously delivered decision", async () => {
+  const d = setup();
+  const run = (session_id, key, fetchImpl) => promptText({
+    input: { prompt: "backup pitr production", session_id }, store: storeOf(key), dir: d, now: NOW, fetchImpl,
+  });
+  assert.ok(await run("initial", KEY_A, () => reply(200, okItems([D(1)]))));
+  const denied = counter(() => reply(401, {}));
+  assert.equal(await run("missing", null, denied), null);
+  assert.equal(denied.calls.length, 0);
+  assert.equal(await run("revoked", KEY_A, denied), null);
+  assert.equal(denied.calls.length, 1);
+  assert.equal(existsSync(indexFile(d)), false);
+});
+
+test("transient measure failure permits the next prompt to retry within the session budget", async () => {
+  const d = dir(), id = D(1).replace("topic_statement:", "measure:");
+  writeIndex(d, KEY_A, { v: 2, entries: [{ id, kind: "measure", terms: ["database","backup"] }] }, NOW);
+  let count = 0;
+  const ask = () => promptText({ input: { prompt: "Datenbank-Backup", session_id: "one" }, dir: d, now: NOW,
+    store: storeOf(KEY_A), fetchImpl: () => ++count === 1 ? reply(503, {}) : reply(200, okItems([id])) });
+  assert.equal(await ask(), null);
+  assert.ok(await ask());
+  assert.equal(await ask(), null);
+  assert.equal(count, 2);
 });

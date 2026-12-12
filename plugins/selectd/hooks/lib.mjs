@@ -12,7 +12,6 @@ export const ENDPOINT = "https://selectd.ai/api/v2/session_context";
 export const KEY_SHAPE = /^sak_[0-9a-f]{64}$/;
 export const MAX_CONTEXT_CHARS = 9500; // Claude Code 2.1.328 passed hook context whole up to 9,500 characters and moved 10,500 to a file (Selectd probe 2026-11-24); server cap 9,000
 export const CACHE_TTL_MS = 15 * 60 * 1000;
-export const STALE_OK_MS = 24 * 60 * 60 * 1000;
 export const HTTP_TIMEOUT_MS = 8000; // Prod overview took 3.6-7.4 s warm (Selectd measurement 2026-11-24); the server reads overview + priorities
 export const STORE_TIMEOUT_MS = 4000; // Windows DPAPI via PowerShell took 0.5-1.75 s per call in Selectd tests (2026-11-24); headroom for cold starts
 export const WARN_AFTER_DAYS = 76; // keys live at most 90 days
@@ -110,7 +109,7 @@ export async function fetchContext(apiKey, etag, { fetchImpl = fetch, url = ENDP
   const ac = new AbortController(); const t = setTimeout(() => ac.abort(), timeoutMs);
   try {
     const r = await fetchImpl(url, { method: "POST", signal: ac.signal, redirect: "error",
-      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json", ...(etag ? { "if-none-match": etag } : {}) }, body: "{}" });
+      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json", "x-selectd-prompt-index": "2", ...(etag ? { "if-none-match": etag } : {}) }, body: "{}" });
     if (r.status === 304) return { kind: "unchanged" };
     if (r.status === 401) return { kind: "unauthorized" };
     if (r.status !== 200) return { kind: "error", status: r.status };
@@ -131,26 +130,43 @@ export function expiryNote(meta, now = Date.now()) {
 }
 
 /** Decides what the hook prints. Returns the context text or null (print nothing). Never throws. */
-export async function sessionText({ store, dir, now = Date.now(), fetchImpl = fetch, url = ENDPOINT, log = () => {}, onIndex = () => {} } = {}) {
+export async function sessionText({ store, dir, now = Date.now(), fetchImpl = fetch, url = ENDPOINT, log = () => {}, onIndex = () => {}, onCooldown = () => {} } = {}) {
   let apiKey = null;
   try { apiKey = store.get(); } catch { apiKey = null; }
   if (!apiKey || !KEY_SHAPE.test(apiKey)) return null; // not set up: silent
   let cached = readCache(dir, apiKey);
   if (cached && cached.fetchedAt > now) cached = { ...cached, fetchedAt: Number.NEGATIVE_INFINITY }; // clock set back: treat as stale, never pin it
   const note = expiryNote(readMeta(dir), now);
+  // Never slice a context in the middle of a row or drop its closing tag and change guard.
+  const withNote = (text) => {
+    if (text.length > MAX_CONTEXT_CHARS) return null;
+    if (text.length + note.length <= MAX_CONTEXT_CHARS) return text + note;
+    log("Session key renewal due. Expiry reminder omitted to keep the overview intact.");
+    return text;
+  };
   // OP-61: the prompt index follows the context it belongs to (terms stay in the encrypted cache; index.json gets fresh salted hashes)
   const index = (terms, at) => { try { onIndex(apiKey, terms, at); } catch { log("prompt index not writable"); } };
-  if (cached && now - cached.fetchedAt < CACHE_TTL_MS) { index(cached.index ?? null, cached.fetchedAt); return cached.text + note; }
-  const r = await fetchContext(apiKey, cached?.etag ?? null, { fetchImpl, url });
+  // requestedIndex records the attempted version. The negotiated version is cached.index.v.
+  const upgrade = cached?.index?.v === 1 && cached.requestedIndex !== 2;
+  // Keep the paid-read cooldown. A local TTL alone cannot authorize a replay.
+  if (cached && !upgrade && now - cached.fetchedAt < CACHE_TTL_MS) {
+    onCooldown();
+    return withNote("Selectd overview not refreshed during the 15-minute cooldown. Check current evidence with get_security_context. Before changes use scope premises with intent.");
+  }
+  // Re-negotiate at the next scheduled read even if an old server ignored the v2 header.
+  const etag = cached?.index?.v === 1 ? null : cached?.etag ?? null;
+  const r = await fetchContext(apiKey, etag, { fetchImpl, url });
   if (r.kind === "ok") {
     if (r.text.length > MAX_CONTEXT_CHARS) { log("context larger than the hook limit, not shown"); return null; }
-    safeWriteCache(dir, apiKey, { text: r.text, etag: r.etag, fetchedAt: now, index: r.index }, log); index(r.index, now); return r.text + note;
+    safeWriteCache(dir, apiKey, { text: r.text, etag: r.etag, fetchedAt: now, requestedIndex: 2, index: r.index }, log); index(r.index, now); return withNote(r.text);
   }
-  if (r.kind === "unchanged" && cached) { safeWriteCache(dir, apiKey, { ...cached, fetchedAt: now }, log); index(cached.index ?? null, now); return cached.text + note; }
+  if (r.kind === "unchanged" && cached && etag) { safeWriteCache(dir, apiKey, { ...cached, fetchedAt: now }, log); index(cached.index ?? null, now); return withNote(cached.text); }
   if (r.kind === "unauthorized") { removeCache(dir, apiKey); removePromptState(dir); log("Selectd session key refused (revoked or expired); renew it with the setup skill"); return null; }
   if (r.kind === "not_available") { removeCache(dir, apiKey); removePromptState(dir); return null; }
   log(`Selectd session context unavailable (${r.status ?? "?"})`);
-  return cached && now - cached.fetchedAt < STALE_OK_MS ? cached.text + note : null;
+  // Never reuse an overview when authorization could not be revalidated.
+  try { rmSync(indexFile(dir), { force: true }); } catch { /* leave session counters intact */ }
+  return null;
 }
 
 function safeWriteCache(dir, apiKey, obj, log) { try { writeCache(dir, apiKey, obj); } catch { log("cache not writable; context shown without caching"); } }
@@ -158,4 +174,8 @@ function safeWriteCache(dir, apiKey, obj, log) { try { writeCache(dir, apiKey, o
 /** Stores the key and reads it back; a store that reports success without keeping the key fails (macOS security -i risk). */
 export function storeAndVerify(store, key) { store.set(key); let back = null; try { back = store.get(); } catch { back = null; } if (back !== key) throw new Error("the credential store did not keep the key"); }
 
-export const hookOutput = (text) => JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text } });
+// Only a fixed notice may enter the user-facing channel. Company data stays in agent context.
+export const hookOutput = (text, cooldown = false) => JSON.stringify({
+  hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text },
+  ...(cooldown ? { systemMessage: "Selectd skipped the overview refresh during the 15-minute cooldown. Ask for a current check if needed." } : {}),
+});
