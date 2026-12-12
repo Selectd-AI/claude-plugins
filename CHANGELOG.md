@@ -1,7 +1,9 @@
 # Changelog
 
-## 0.8.1 (unreleased)
+## 0.8.1 (2026-12-12)
 
+- Session start and compaction reminders now ask Claude to check current company rules and premises before changes.
+- The setup skill explains how to refresh the marked section in AGENTS.md or CLAUDE.md manually and when to stop if rules are incomplete.
 - Windows session and prompt hooks now let Windows PowerShell discover its own credential cmdlets when launched from PowerShell 7.
 
 ## 0.8.0 (2026-12-12)
