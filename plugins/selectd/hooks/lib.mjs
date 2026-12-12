@@ -81,7 +81,12 @@ const PS_READ = "$b=[Console]::In.ReadToEnd().Trim(); $ss=ConvertTo-SecureString
   "[Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($ss))";
 export function keyStore({ platform = process.platform, run = spawnSync, dir = dataDir(), timeoutMs = STORE_TIMEOUT_MS } = {}) {
   const STORE_TIMEOUT_MS = timeoutMs; // the prompt hook passes a shorter budget (prompt-lib.mjs)
-  const ps = (script, input) => run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { input, encoding: "utf8", timeout: STORE_TIMEOUT_MS, windowsHide: true });
+  const ps = (script, input) => {
+    // Let Windows PowerShell locate its own DPAPI cmdlets when the parent runs PowerShell 7.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== "psmodulepath"));
+    return run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script],
+      { input, env, encoding: "utf8", timeout: STORE_TIMEOUT_MS, windowsHide: true });
+  };
   const blob = join(dir, "session-key.dpapi");
   if (platform === "win32") return {
     name: "Windows DPAPI (current user)",

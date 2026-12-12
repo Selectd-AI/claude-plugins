@@ -14,8 +14,8 @@
         "source": "git-subdir",
         "url": "https://github.com/Selectd-AI/claude-plugins.git",
         "path": "plugins/selectd",
-        "ref": "v0.8.0",
-        "sha": "48a609e8130e6686c7a8959cdb969c44b452438f"
+        "ref": "v0.8.1",
+        "sha": "397561834b32e83576fd70a758882ae77b265f32"
       },
       "description": "Selectd Security Brain in Claude Code: check_cve, submit_inventory, weekly findings review, document recipes (pentest report, scanner export, questionnaire), a guided interview and a status report, via the Selectd MCP server with browser sign-in."
     }

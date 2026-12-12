@@ -188,3 +188,21 @@ test("two SessionStart processes: cooldown reaches user and agent without a seco
   assert.doesNotMatch(next.systemMessage, /export:agent_rules/);
   assert.match(next.systemMessage, /Selectd.*15/);
 });
+
+test("Windows store isolates the module path for both read and write without changing the parent", () => {
+  const prior = process.env.PSModulePath;
+  try {
+    process.env.PSModulePath = "synthetic-modules";
+    const store = keyStore({ platform:"win32", dir:dir(), run: (_cmd, _args, opts) => {
+      assert(!Object.keys(opts.env).some(k => k.toLowerCase() === "psmodulepath"));
+      assert.equal(process.env.PSModulePath, "synthetic-modules");
+      return { status:0, stdout:opts.input === KEY_A ? "encrypted" : KEY_A };
+    } });
+    store.set(KEY_A);
+    assert.equal(store.get(), KEY_A);
+    store.remove();
+  } finally {
+    if (prior === undefined) delete process.env.PSModulePath;
+    else process.env.PSModulePath = prior;
+  }
+});
