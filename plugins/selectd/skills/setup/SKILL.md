@@ -68,10 +68,24 @@ most 8. During the 15-minute cooldown you see a short notice and Claude receives
 on the PATH; without it the hook does nothing. Each fetch counts as two reads (context and priorities) against the plan limit
 and appears in the Selectd log.
 
+## Company rules for coding assistants
+
+On request, call `get_security_context` with `scope: "export:agent_rules"` alone. Check the company first.
+If the response is incomplete (truncated, omitted_invalid > 0, rules_count_mismatch, missing markers or a failed call), stop and explain.
+Show the returned `section` verbatim for manual replacement of the marked block in AGENTS.md or CLAUDE.md.
+Do not write files, copy other Brain content into instructions, or infer approval from a local copy.
+If a local rule disappeared or changed, ask the owner to refresh the block before proceeding.
+A successful empty decision list means no confirmed template currently applies. The four working switches are separate.
+
+To re-propose an existing decision, read its topic_statement reference first. Only with explicit permission
+and an exact match, preserve the original decision key, company scope, topics, dates and qualifiers in a
+`propose_fact` security_decision. Supply the catalog key as `rule_template`, never the version.
+If details are incomplete, stop. The owner or admin reviews the exact sentence in Selectd.
+
 ## Rules
 
 - **Re-query before every change (`read_before_change`):** in long sessions or after compaction, never rely on remembered or
-  summarized context. Re-query `get_security_context` with `scope: "premises"` and `intent: {action, subjects}` before any
+  summarized context. Check `export:agent_rules` separately. Re-query `get_security_context` with `scope: "premises"` and `intent: {action, subjects}` before any
   security, architecture, deploy, backup, access, secrets, or system change; stop and state the reason on error (such as 429)
   or an unclear/conflicting premise.
 - Never ask the user to paste a password or token into the chat. The session-context key goes only into the hidden prompt of

@@ -176,6 +176,6 @@ export function storeAndVerify(store, key) { store.set(key); let back = null; tr
 
 // Only a fixed notice may enter the user-facing channel. Company data stays in agent context.
 export const hookOutput = (text, cooldown = false) => JSON.stringify({
-  hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text },
+  hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text + "\nBefore a change, call get_security_context with scope: export:agent_rules and separately scope: premises with action and subjects. Use live rules, never a cached file alone. Stop on errors, omissions, truncation or conflicts." },
   ...(cooldown ? { systemMessage: "Selectd skipped the overview refresh during the 15-minute cooldown. Ask for a current check if needed." } : {}),
 });
