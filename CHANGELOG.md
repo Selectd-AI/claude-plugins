@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.0 (unreleased)
+## 0.8.0 (2026-12-12)
 
 - **Questionnaire check.** Review an unfilled customer security questionnaire or RFI in an isolated read-only session. The result is an internal decision template with sources and gaps. No responses are sent to customers.
 - **Prompt context.** The v2 index matches German and English terms in decisions and current measures. Each prompt can fetch up to three items, with a limit of ten per session. A transient failure can be retried on the next matching prompt.
