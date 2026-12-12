@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1 (2026-12-12)
+
+- Session start and compaction reminders now ask Claude to check current company rules and premises before changes.
+- The setup skill explains how to refresh the marked section in AGENTS.md or CLAUDE.md manually and when to stop if rules are incomplete.
+
 ## 0.8.0 (2026-12-12)
 
 - **Questionnaire check.** Review an unfilled customer security questionnaire or RFI in an isolated read-only session. The result is an internal decision template with sources and gaps. No responses are sent to customers.
