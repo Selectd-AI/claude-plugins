@@ -179,8 +179,14 @@ function safeWriteCache(dir, apiKey, obj, log) { try { writeCache(dir, apiKey, o
 /** Stores the key and reads it back; a store that reports success without keeping the key fails (macOS security -i risk). */
 export function storeAndVerify(store, key) { store.set(key); let back = null; try { back = store.get(); } catch { back = null; } if (back !== key) throw new Error("the credential store did not keep the key"); }
 
+// v0.8.2: a server from asa-agent-api v5 puts the live company rules into the overview as one line "RULES rev <8 hex> (...)" at
+// line start (company data lines always start with "- " or a fixed title). Only then is the separate export:agent_rules read
+// optional. Without that line (older server, rules incomplete or unavailable, cooldown notice, any error) the full reminder stays.
+export const LIVE_RULES = /^RULES rev [0-9a-f]{8} \(\d+, live; receipt: export:agent_rules\):$/m;
+export const FULL_REMINDER = "Before a change, call get_security_context with scope: export:agent_rules and separately scope: premises with action and subjects. Use live rules, never a cached file alone. Stop on errors, omissions, truncation or conflicts.";
+export const RULES_PRESENT_REMINDER = "Company rules above are live for this session. Follow the premises rule above. Stop on errors, omissions, truncation or conflicts.";
 // Only a fixed notice may enter the user-facing channel. Company data stays in agent context.
 export const hookOutput = (text, cooldown = false) => JSON.stringify({
-  hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text + "\nBefore a change, call get_security_context with scope: export:agent_rules and separately scope: premises with action and subjects. Use live rules, never a cached file alone. Stop on errors, omissions, truncation or conflicts." },
+  hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text + "\n" + (!cooldown && LIVE_RULES.test(text) ? RULES_PRESENT_REMINDER : FULL_REMINDER) },
   ...(cooldown ? { systemMessage: "Selectd skipped the overview refresh during the 15-minute cooldown. Ask for a current check if needed." } : {}),
 });
