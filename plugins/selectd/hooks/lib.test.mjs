@@ -210,7 +210,7 @@ test("Windows store isolates the module path for both read and write without cha
 // v0.8.2: the export:agent_rules read becomes optional only with a live RULES line from the server. Harm if wrong: an agent edits
 // without the company rules (older server, incomplete rules, cooldown) believing it has them.
 test("rules reminder: optional export:agent_rules only with a live RULES line; every other case keeps the full reminder", () => {
-  const live = "<selectd_company_context as_of=\"x\" ref=\"y\">\nRULES rev 3fa9ead4 (7, live; receipt: export:agent_rules):\n- Deploy only from main.\n</selectd_company_context>";
+  const live = "<selectd_company_context as_of=\"x\" ref=\"y\">\n- data\n</selectd_company_context>\nRULES rev 3fa9ead4 (7, live; receipt: export:agent_rules):\n- Deploy only from main.\n…[cut]: rule";
   const ctx = (t, cooldown) => JSON.parse(hookOutput(t, cooldown)).hookSpecificOutput.additionalContext;
   assert.ok(ctx(live).endsWith("Company rules above are live for this session. Follow the premises rule above. Stop on errors, omissions, truncation or conflicts."));
   assert.doesNotMatch(ctx(live), /scope: export:agent_rules/);
