@@ -36,13 +36,14 @@ export function checkPackage(dir, { draft = false } = {}) {
   const positive = review.test_cases?.positive ?? [], negative = review.test_cases?.negative ?? [];
   if (positive.length !== 5 || negative.length !== 3
     || !positive.every((c) => filled(c.description) && filled(c.prompt) && filled(c.expected_behavior)
-      && Array.isArray(c.tools_triggered) && c.tools_triggered.length > 0)
+      && filled(c.tools_triggered))  // the portal wants a string ("check_cve, get_finding"), not an array
     || !negative.every((c) => filled(c.description) && filled(c.prompt))) errors.push("test_cases");
   const onboarding = plugin.extensions?.["com.openai"]?.onboardingSkill;
   if (!onboarding || !existsSync(join(dir, onboarding))) errors.push("onboardingSkill");
   const servers = Object.values(mcp.mcpServers ?? {});
   if (servers.length !== 1 || !/^https:\/\//.test(servers[0].url ?? "") || servers[0].headers) errors.push("mcpServers");
-  const auth = mcp.extensions?.["com.openai"]?.auth ?? {};
+  // auth sits on the server entry (the portal does not count a server whose auth is only at the file root)
+  const auth = servers[0]?.extensions?.["com.openai"]?.auth ?? {};
   if (auth.type !== "oauth" || !/^https:\/\//.test(auth.authorizationUrl ?? "") || !/^https:\/\//.test(auth.tokenUrl ?? "")
     || !auth.client?.mode) errors.push("auth");
   for (const forbidden of ["hooks", "agents", ".app.json"]) if (existsSync(join(dir, forbidden))) errors.push(forbidden);

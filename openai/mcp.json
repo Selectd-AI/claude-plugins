@@ -3,16 +3,18 @@
   "mcpServers": {
     "selectd": {
       "type": "streamable-http",
-      "url": "https://selectd.ai/mcp"
-    }
-  },
-  "extensions": {
-    "com.openai": {
-      "auth": {
-        "type": "oauth",
-        "authorizationUrl": "https://selectd.ai/oauth/authorize",
-        "tokenUrl": "https://selectd.ai/oauth/token",
-        "client": { "mode": "cimd" }
+      "url": "https://selectd.ai/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://selectd.ai/oauth/authorize",
+            "tokenUrl": "https://selectd.ai/oauth/token",
+            "client": {
+              "mode": "cimd"
+            }
+          }
+        }
       }
     }
   }

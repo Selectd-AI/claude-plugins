@@ -20,7 +20,7 @@ const edit = (dir, file, change) => {
   writeFileSync(join(dir, file), JSON.stringify(json));
 };
 const ui = (p) => p.extensions["com.openai"].interface;
-const auth = (m) => m.extensions["com.openai"].auth;
+const auth = (m) => m.mcpServers.selectd.extensions["com.openai"].auth;
 const refuses = (code, mutate) => {
   const dir = stage();
   mutate(dir);
@@ -52,6 +52,7 @@ test("directory fields: name, limits, icons, test cases, no hooks or agents", ()
   refuses("test_cases", (d) => edit(d, "plugin.json", (p) => { p.extensions["com.openai"].review.test_cases.negative.pop(); }));
   refuses("test_cases", (d) => edit(d, "plugin.json", (p) => { p.extensions["com.openai"].review.test_cases.positive[0].expected_behavior = " "; }));
   refuses("test_cases", (d) => edit(d, "plugin.json", (p) => { p.extensions["com.openai"].review.test_cases.negative[0].prompt = ""; }));
+  refuses("test_cases", (d) => edit(d, "plugin.json", (p) => { p.extensions["com.openai"].review.test_cases.positive[0].tools_triggered = ["check_cve"]; }));
   refuses("hooks", (d) => cpSync(join(root, "plugins", "selectd", "hooks"), join(d, "hooks"), { recursive: true }));
   refuses("agents", (d) => cpSync(join(root, "plugins", "selectd", "agents"), join(d, "agents"), { recursive: true }));
 });

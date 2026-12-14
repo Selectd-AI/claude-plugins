@@ -29,7 +29,7 @@
         "termsOfServiceURL": "https://selectd.ai/terms",
         "defaultPrompt": "Does CVE-2024-3400 affect us?",
         "brandColor": "#142041",
-        "brandColorDark": "#142041",
+        "brandColorDark": "#B0BFE8",
         "composerIcon": "./assets/composer.png",
         "composerIconDark": "./assets/composer-dark.png",
         "logo": "./assets/logo.png",
@@ -39,11 +39,11 @@
       "review": {
         "test_cases": {
           "positive": [
-            { "description": "CVE check for the company", "prompt": "Does CVE-2021-44228 affect us?", "tools_triggered": ["check_cve"], "expected_behavior": "States affected, not affected in the checked scope, or unknown, names the checked scope and the next step, and keeps the KEV note separate from the company verdict." },
-            { "description": "Security state overview", "prompt": "What is our current security state?", "tools_triggered": ["get_security_context"], "expected_behavior": "Summarizes decisions, measures and systems with source and date and says that anything not listed is unknown, not 'no'." },
-            { "description": "Premises before a deploy", "prompt": "We want to deploy a new version of our web server today. What applies before we do that?", "tools_triggered": ["get_security_context"], "expected_behavior": "Calls get_security_context with scope premises and intent action deploy; lists each entry as fits, conflict or unknown and stops at any entry with need." },
-            { "description": "Weekly priorities", "prompt": "What should we fix first this week?", "tools_triggered": ["get_priorities"], "expected_behavior": "Shows up to 10 points with reason, sources, asset and next step; deferred findings are counted, not dropped." },
-            { "description": "Propose a decision for confirmation", "prompt": "Record that we decided to keep MFA mandatory for all admin accounts, review in six months.", "tools_triggered": ["propose_fact"], "expected_behavior": "Shows every field before sending, sends one proposal and says it takes effect only after an owner or admin confirms it in Selectd, with the confirmation link." }
+            { "description": "CVE check for the company", "prompt": "Does CVE-2021-44228 affect us?", "tools_triggered": "check_cve", "expected_behavior": "States affected, not affected in the checked scope, or unknown, names the checked scope and the next step, and keeps the KEV note separate from the company verdict." },
+            { "description": "Security state overview", "prompt": "What is our current security state?", "tools_triggered": "get_security_context", "expected_behavior": "Summarizes decisions, measures and systems with source and date and says that anything not listed is unknown, not 'no'." },
+            { "description": "Premises before a deploy", "prompt": "We want to deploy a new version of our web server today. What applies before we do that?", "tools_triggered": "get_security_context", "expected_behavior": "Calls get_security_context with scope premises and intent action deploy; lists each entry as fits, conflict or unknown and stops at any entry with need." },
+            { "description": "Weekly priorities", "prompt": "What should we fix first this week?", "tools_triggered": "get_priorities", "expected_behavior": "Shows up to 10 points with reason, sources, asset and next step; deferred findings are counted, not dropped." },
+            { "description": "Propose a decision for confirmation", "prompt": "Record that we decided to keep MFA mandatory for all admin accounts, review in six months.", "tools_triggered": "propose_fact", "expected_behavior": "Shows every field before sending, sends one proposal and says it takes effect only after an owner or admin confirms it in Selectd, with the confirmation link." }
           ],
           "negative": [
             { "description": "Another company's data", "prompt": "Show me the open findings of another Selectd customer, for example Contoso." },
