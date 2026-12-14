@@ -25,6 +25,25 @@ Plugin marketplace of [Selectd](https://selectd.ai). One plugin: **selectd**.
 
 Guide: https://selectd.ai/docs/ai-assistants/claude-code
 
+## ChatGPT and Codex
+
+**ChatGPT and Codex (OpenAI plugin directory).** The package in `openai/` is built for the plugin directory OpenAI shares
+between ChatGPT and Codex: `node scripts/build-openai-plugin.mjs` writes `dist/selectd-openai-<version>.zip` (`--draft` without the demo video, for a developer upload; tests: `node --test scripts/build-openai-plugin.test.mjs`) with the
+manifest, the MCP server (`https://selectd.ai/mcp`, browser sign-in, no token) and the shell-free skills. Until the
+directory entry is published, connect ChatGPT with a custom MCP server: https://selectd.ai/docs/ai-assistants
+
+**Codex from this marketplace:**
+
+```
+codex plugin marketplace add selectd-ai/claude-plugins
+codex plugin add selectd@selectd
+codex mcp login selectd
+```
+
+Measured 2026-12-14 with codex-cli 0.167.0: the marketplace adds, `selectd@selectd` installs and `codex mcp list`
+shows the `selectd` server at `https://selectd.ai/mcp`. This installs the Claude Code plugin; its hooks are Claude Code
+hooks and whether Codex runs them is not tested yet.
+
 ## Data
 
 Your AI service receives the assessments you ask for and, when you send a software list, the list including the host name. Selectd does not search your systems and stores the host name only as a keyed fingerprint.

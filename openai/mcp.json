@@ -1,0 +1,19 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "selectd": {
+      "type": "streamable-http",
+      "url": "https://selectd.ai/mcp"
+    }
+  },
+  "extensions": {
+    "com.openai": {
+      "auth": {
+        "type": "oauth",
+        "authorizationUrl": "https://selectd.ai/oauth/authorize",
+        "tokenUrl": "https://selectd.ai/oauth/token",
+        "client": { "mode": "cimd" }
+      }
+    }
+  }
+}

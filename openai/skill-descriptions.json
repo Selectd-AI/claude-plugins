@@ -1,0 +1,4 @@
+{
+  "priorities": "Shows Selectd's weekly priority list over findings that were already handed over - read-only, nothing is sent. Use when the user asks \"what matters this week\", \"what should we fix first\", \"show the Selectd priorities\", or wants details of a point.",
+  "ingest-questionnaire": "Reads an already filled-in security questionnaire the user provides (cyber-insurance questionnaire, completed customer questionnaire, self-assessment) and proposes its company-wide answers to Selectd as facts for confirmation. Use ONLY when the user explicitly asks to import a filled-in questionnaire into Selectd. Do NOT use to answer an unfilled or outbound customer security questionnaire."
+}
