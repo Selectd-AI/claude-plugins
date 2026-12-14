@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.2 (unreleased - release only after asa-agent-api v5 (session rules, 20261214900017) is live)
+## 0.8.2 (unreleased - release only after asa-agent-api v5 (session rules, 20261214950017) is live)
 
 - Session start no longer asks for a separate `export:agent_rules` read when the overview carries a live `RULES rev …` block from the server. Without that block (older server, incomplete or unavailable rules, cooldown) the full reminder stays unchanged.
 - The post-compact reminder is unchanged: after compaction Claude still re-reads `export:agent_rules` and `premises`.
