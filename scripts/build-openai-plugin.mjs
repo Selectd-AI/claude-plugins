@@ -54,6 +54,10 @@ export function checkPackage(dir, { draft = false } = {}) {
   const known = readdirSync(join(root, "plugins", "selectd", "skills"));
   for (const skill of packaged) {
     const text = readFileSync(join(skillsDir, skill, "SKILL.md"), "utf8");
+    // front matter: name equals the folder, description is a non-empty single line
+    const front = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(text)?.[1] ?? "";
+    const field = (k) => new RegExp(`^${k}:[ \\t]*(.*)$`, "m").exec(front)?.[1]?.trim().replace(/^["']|["']$/g, "") ?? "";
+    if (field("name") !== skill || field("description").length === 0) errors.push(`${skill} frontmatter`);
     for (const other of known) {
       if (other !== skill && !packaged.includes(other) && new RegExp(`(^|[^a-z-])${other}([^a-z-]|$)`).test(text)) {
         errors.push(`${skill} -> missing skill ${other}`);

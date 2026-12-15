@@ -99,3 +99,14 @@ test("the submission ZIP has plugin.json at its root and every packaged skill, i
   assert.ok(!entries.some((e) => /^(hooks|agents)(\/|$)/.test(e) || e.endsWith("skill-descriptions.json")), "no Claude-only parts");
   assert.ok(entries.every((e) => /^(plugin\.json|mcp\.json|assets|skills)(\/|$)/.test(e)), "no wrapping folder or stray file");
 });
+
+test("a skill without name matching its folder or without description is refused", () => {
+  refuses("setup frontmatter", (dir) => {
+    const f = join(dir, "skills", "setup", "SKILL.md");
+    writeFileSync(f, readFileSync(f, "utf8").replace(/^description:.*$/m, "description:"));
+  });
+  refuses("setup frontmatter", (dir) => {
+    const f = join(dir, "skills", "setup", "SKILL.md");
+    writeFileSync(f, readFileSync(f, "utf8").replace(/^name:.*$/m, "name: other"));
+  });
+});
