@@ -31,7 +31,10 @@ test("the draft package builds; the submission build needs the demo video", () =
   const out = mkdtempSync(join(tmpdir(), "selectd-openai-out-"));
   assert.match(build(out, { draft: true }), /selectd-openai-\d+\.\d+\.\d+-draft\.zip$/);
   assert.deepEqual(checkPackage(stage(), { draft: true }), []);
-  assert.ok(checkPackage(stage()).includes("demo_recording_url"));
+  const noVideo = stage();
+  edit(noVideo, "plugin.json", (p) => { p.extensions["com.openai"].review.demo_recording_url = ""; });
+  assert.ok(checkPackage(noVideo).includes("demo_recording_url"));
+  assert.ok(!checkPackage(stage()).includes("demo_recording_url"));
 });
 
 test("routing hints in shared skills are rewritten; without the rewrite the dangling skill is refused", () => {
