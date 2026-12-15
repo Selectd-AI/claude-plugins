@@ -5,6 +5,11 @@
 - **ChatGPT and Codex.** New package for the OpenAI plugin directory (`openai/`, built with `scripts/build-openai-plugin.mjs`): CVE check, security state and premises before a change, priorities, changes and proposals; onboarding skill `setup` for ChatGPT and Codex. The build refuses a package whose skills point to a skill it does not contain.
 - README: Codex install from this marketplace.
 
+## 0.8.2 (2026-12-14)
+
+- Session start no longer asks for a separate `export:agent_rules` read when the overview carries a live `RULES rev …` block from the server. Without that block (older server, incomplete or unavailable rules, cooldown) the full reminder stays unchanged.
+- The post-compact reminder is unchanged: after compaction Claude still re-reads `export:agent_rules` and `premises`.
+
 ## 0.8.1 (2026-12-12)
 
 - Session start and compaction reminders now ask Claude to check current company rules and premises before changes.
