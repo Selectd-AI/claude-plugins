@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { execFileSync } from "node:child_process";
 import { build, checkPackage, rewriteDescription } from "./build-openai-plugin.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -73,4 +74,28 @@ test("description rewrite: only a single-line front matter description, never a 
   assert.equal(rewriteDescription(skill, "new"), "---\nname: x\ndescription: new\n---\n\ndescription: body line stays\n");
   assert.throws(() => rewriteDescription("---\nname: x\ndescription: >\n  folded\n---\n", "new"), /single-line/);
   assert.throws(() => rewriteDescription("---\nname: x\n---\ndescription: only in body\n", "new"), /single-line/);
+});
+
+// The portal reads the ZIP, not the stage folder: a folder dropped from the archive list, or a wrapping folder,
+// would reach the submission while every stage check stays green.
+const listZip = (zip) => (process.platform === "win32"
+  ? execFileSync(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe"), ["-tf", zip], { encoding: "utf8" })
+  : execFileSync("unzip", ["-Z1", zip], { encoding: "utf8" }))
+  .split(/\r?\n/).map((l) => l.replace(/\/$/, "")).filter(Boolean);
+
+test("the submission ZIP has plugin.json at its root and every packaged skill, icon and nothing else", () => {
+  const out = mkdtempSync(join(tmpdir(), "selectd-openai-zip-"));
+  const zip = build(out);
+  const version = JSON.parse(readFileSync(join(root, "openai", "plugin.json"), "utf8")).version;
+  assert.equal(zip, join(out, `selectd-openai-${version}.zip`));
+  const entries = listZip(zip);
+  for (const f of ["plugin.json", "mcp.json"]) assert.ok(entries.includes(f), f);
+  const plugin = JSON.parse(readFileSync(join(root, "openai", "plugin.json"), "utf8"));
+  const icons = Object.values(plugin.extensions["com.openai"].interface).filter((v) => typeof v === "string" && v.endsWith(".png"));
+  assert.ok(icons.length > 0);
+  for (const icon of icons) assert.ok(entries.includes(icon.replace(/^\.\//, "")), icon);
+  const skills = entries.filter((e) => /^skills\/[^/]+\/SKILL\.md$/.test(e)).map((e) => e.split("/")[1]).sort();
+  assert.deepEqual(skills, ["check-cve", "handover", "ingest-questionnaire", "priorities", "setup", "status-report"]);
+  assert.ok(!entries.some((e) => /^(hooks|agents)(\/|$)/.test(e) || e.endsWith("skill-descriptions.json")), "no Claude-only parts");
+  assert.ok(entries.every((e) => /^(plugin\.json|mcp\.json|assets|skills)(\/|$)/.test(e)), "no wrapping folder or stray file");
 });
