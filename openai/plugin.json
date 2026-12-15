@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "selectd",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Selectd Security Brain for ChatGPT and Codex: ask whether a CVE affects your company, read your confirmed security state before a change, see this week's priorities and hand over proposals that an owner or admin confirms in Selectd.",
   "author": { "name": "Selectd AI", "url": "https://selectd.ai" },
   "homepage": "https://selectd.ai/docs/ai-assistants",
@@ -13,13 +13,13 @@
       "interface": {
         "displayName": "Selectd",
         "shortDescription": "Security state, with evidence",
-        "longDescription": "Selectd is the security memory of your company. Your assistant asks whether a CVE affects you and gets affected, not affected in the checked scope, or unknown with what is missing, always with evidence and its date. Before a change to a system, product or access, it reads the confirmed decisions, measures and open cases for exactly that subject (premises) and stops when a person has to decide. It lists what changed since the last call, and on Pro it reads the weekly priorities over the findings of your security tools. It can propose facts and decisions; nothing takes effect until an owner or admin confirms it in Selectd. Sign in once in the browser; an owner or admin picks the company and the permissions, and can revoke the connection at any time.",
+        "longDescription": "Selectd is the security memory of your company. Your assistant asks whether a CVE affects you and gets affected, not affected in the checked scope, or unknown with what is missing, always with evidence and its date. Before a change to a system, product or access, it reads the confirmed decisions, measures and open cases for exactly that subject (premises) and stops when a person has to decide. It lists what changed since the last call and reads the weekly priorities over the findings of your security tools. It can propose facts and decisions; nothing takes effect until an owner or admin confirms it in Selectd. Sign in once in the browser; an owner or admin picks the company and the permissions, and can revoke the connection at any time.",
         "developerName": "Selectd AI",
-        "category": "Productivity",
+        "category": "Security",
         "capabilities": [
           "Check whether a CVE affects your company, with the checked scope and evidence",
           "Read the company's confirmed security state before a change (premises)",
-          "Show this week's prioritized findings and one point in detail (Pro)",
+          "Show this week's prioritized findings and one point in detail",
           "List what changed since the last call",
           "Propose facts and decisions for owner or admin confirmation"
         ],
