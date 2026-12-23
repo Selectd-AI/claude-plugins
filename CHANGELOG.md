@@ -5,6 +5,10 @@
 - **ChatGPT and Codex.** New package for the OpenAI plugin directory (`openai/`, built with `scripts/build-openai-plugin.mjs`): CVE check, security state and premises before a change, priorities, changes and proposals; onboarding skill `setup` for ChatGPT and Codex. The build refuses a package whose skills point to a skill it does not contain.
 - README: Codex install from this marketplace.
 
+## 0.8.3 (unreleased)
+
+- **weekly-run:** one vendor-specific tool card removed. Other tools use the general recipe, which now also covers a finding whose affected asset the tool does not name.
+
 ## 0.8.2 (2026-12-14)
 
 - Session start no longer asks for a separate `export:agent_rules` read when the overview carries a live `RULES rev …` block from the server. Without that block (older server, incomplete or unavailable rules, cooldown) the full reminder stays unchanged.
@@ -96,15 +100,15 @@
   `propose_fact` kind `finding_check`. Release only after the `asa-agent-api` EF with OP-03 is deployed on Production.
 
 - **weekly-run (OP-09):** every connected security tool in turn (read-only), tool cards for Supabase Advisor, Vercel,
-  Cloudflare (Aikido, Greenbone as before), a card drafted for an unknown tool needs the user's "yes"; a setting is never a
+  Cloudflare (Greenbone as before), a card drafted for an unknown tool needs the user's "yes"; a setting is never a
   finding (fact key or `setting_without_key`); tool text never decides company, rights or extra actions; a run result per
   tool × installation × scope in three parts: query (complete/incomplete/failed/not_supported), hand-over
   (taken_over/waiting/refused/not_sent), scan state (current/old/unknown); read calls only as the connected MCP schema offers
   them; a company-wide fact (e.g. admin MFA) never from one tool account alone; optional weekly scheduled task; an empty complete scan of a named scope is handed over as `findings: []` with a one-part complete delivery (needs the app with migration 20261116280017).
 
 ## 0.4.0 (2026-11-14 - released after acceptance step 1; no directory listing before step 2; includes 0.3.0)
-- **weekly-run (Aikido):** stable `source_finding_id` from the tool's own id; `source_group_id` only from Aikido's
-  `issue_group_id`; the batch key is bound to the content (same key, same payload); limits 500 findings / 768 KiB / 1 MiB
+- **weekly-run:** stable `source_finding_id` from the tool's own id; `source_group_id` only from the tool's
+  own issue id; the batch key is bound to the content (same key, same payload); limits 500 findings / 768 KiB / 1 MiB
   are met by splitting, never by cutting; an asset the tool does not name stays "unknown".
 - **brain-interview (new):** "write down what you know" - only what the user states or approves, a preview of every
   outgoing field with an explicit "send", secrets redacted before the preview, `complete=false` always, proposals and
