@@ -1,6 +1,6 @@
 ---
 name: weekly-run
-description: Hands over the open findings of the security tools connected to this assistant (Aikido, Supabase Advisor, Vercel, Cloudflare, Greenbone/OpenVAS or any other), one tool after the other, to Selectd with submit_findings and then shows Selectd's weekly list with a run result per tool. Use ONLY when the user explicitly asks to send or hand over findings, e.g. "Wochenlauf Selectd", "weekly run with Aikido", "send my Aikido findings to Selectd". For a pure question such as "what matters this week" use the priorities skill instead - never hand over data for a question.
+description: Hands over the open findings of the security tools connected to this assistant (Supabase Advisor, Vercel, Cloudflare, Greenbone/OpenVAS or any other), one tool after the other, to Selectd with submit_findings and then shows Selectd's weekly list with a run result per tool. Use ONLY when the user explicitly asks to send or hand over findings, e.g. "Wochenlauf Selectd", "weekly run with Greenbone", "send my Greenbone findings to Selectd". For a pure question such as "what matters this week" use the priorities skill instead - never hand over data for a question.
 ---
 
 # Weekly run with Selectd (Wochenlauf)
@@ -16,7 +16,7 @@ handed-over findings are "reported by the customer's agent, not verified by Sele
 
 Call **`selectd_status`**. Continue only if `permissions.findings_submit` and `permissions.priorities_read` are `active`.
 
-**Confirm the target before any data leaves the tool:** name the tool, the tool installation (e.g. the Aikido workspace)
+**Confirm the target before any data leaves the tool:** name the tool, the tool installation (e.g. its workspace)
 and the Selectd company from `selectd_status` (`company`), and ask the user to confirm - unless their request already named
 exactly this tool and this Selectd workspace. A hand-over of an already confirmed tool counts at once in Selectd.
 - `not_granted` → run the **setup** skill and sign in again, ticking "Hand over findings" and "Read the weekly priority list".
@@ -40,8 +40,8 @@ Every finding is one object with exactly these fields (unknown fields are reject
 
 | Field | Rule |
 |---|---|
-| `source_tool` | lower-case tool name, the same in every row and in the call: `aikido`, `greenbone`, … |
-| (call level) `source_instance` | lower-case id of the tool installation, e.g. the Aikido workspace slug (`acme-prod`); two installations of the same tool must use different values, otherwise their findings overwrite each other. Omit only if there is exactly one. |
+| `source_tool` | lower-case tool name, the same in every row and in the call: `greenbone`, `vercel`, … |
+| (call level) `source_instance` | lower-case id of the tool installation, e.g. the workspace slug (`acme-prod`); two installations of the same tool must use different values, otherwise their findings overwrite each other. Omit only if there is exactly one. |
 | `source_finding_id` | the tool's own id of the finding (stable across runs). **Never** derive it from the position in the list, the page number, the run time or a counter: the same finding must carry the same id in every run, or Selectd counts it as a new finding and the old one as "not reported". If the tool has no own id, build one only from stable fields of the finding itself (e.g. rule/check id + asset + location); if even that is not possible, do not send the finding and list it for the user. |
 | `kind` | `vulnerability` · `misconfiguration` · `alert` · `exposure` · `other` |
 | `asset` | `{ "type": host · account · app · domain · repository · container · cloud_resource · other, "identifier": "…" }` |
@@ -52,27 +52,9 @@ Every finding is one object with exactly these fields (unknown fields are reject
 | `first_seen`, `last_seen` | ISO date-time if the tool gives it, otherwise leave out |
 | `evidence_ref` | https link to the finding in the tool, if the tool gives one |
 | `note` | optional, at most 500 characters; no secrets, no personal data beyond the asset name |
-| `source_group_id` | optional: the tool's own id of the ISSUE this finding is one occurrence of (stable across runs). Findings without a CVE that share it become ONE point of the weekly list with a count of occurrences. Leave it out if the tool has no such id. |
+| `source_group_id` | optional: the tool's own id of the ISSUE this finding is one occurrence of (stable across runs). Findings without a CVE that share it become ONE point of the weekly list with a count of occurrences. Leave it out if the tool has no such id - never build a group from titles, CWE ids or similar wording. |
 
 Leave a field out or use `unknown` when the tool does not say. Do not invent values.
-
-### Aikido
-
-Read with `aikido_issues_list` (all pages, page index from 0). Per issue:
-- `source_tool`: `aikido` · `source_finding_id`: the issue ID (`issue_id`, as a string) · `title`: the issue title · `evidence_ref`: the issue link.
-- `source_group_id`: the issue's `issue_group_id`, as a string (e.g. `"53672668"`); every occurrence of one Aikido issue carries the same value.
-  Leave it out when Aikido gives none - never build a group from titles, CWE ids or similar wording.
-- `kind`: `open_source`, `docker_container`, `eol` → `vulnerability`; `iac`, `cloud`, `cloud_instance`, `scm_security` → `misconfiguration`;
-  `leaked_secret`, `surface_monitoring` → `exposure`; `malware` → `alert`; `sast`, `ai_code_analysis`, `ai_pentest`, `mobile`, `license` → `vulnerability` if it is a weakness, otherwise `other`.
-- `asset` from the issue location: repository → `repository` (identifier = repo name); container image → `container`; cloud account/resource → `cloud_resource`;
-  VM / cloud instance → `host` (its host name); domain / surface → `domain`. No location → `other` with the issue's main reference.
-- **The tool does not name the affected asset → hand over what it says and state that the rest is unknown.** Example:
-  Aikido names only the cloud account (e.g. "Supabase Production") for a JWT finding and `issue_details` is empty, so the
-  affected function is not named. Then `asset` = `{ "type": "cloud_resource", "identifier": "Supabase Production" }` (exactly
-  Aikido's text) and `note` = `affected function/resource not named by Aikido - unknown`. Never infer or invent a function,
-  file, endpoint or host from the title, the rule, the code base or anything else; say "unknown" to the user as well.
-- `identifiers`: the CVE / GHSA ids Aikido lists for the issue (open source issues usually carry them).
-- `tool_severity`: Aikido's severity (critical/high/medium/low). `status`: `open` for listed issues; `accepted` only for issues Aikido marks as ignored/snoozed if the user asks to include them.
 
 ### Greenbone / OpenVAS
 
@@ -161,7 +143,7 @@ results as a delta without `delivery`. An empty result sends nothing and leaves 
 Use read-only calls for zone settings. WAF, bot protection, login protection and spend limits have no fact key →
 `setting_without_key`. Admin MFA of a Cloudflare account is evidence for that account only (see "Scope of a setting").
 
-**Aikido** and **Greenbone / OpenVAS:** as above.
+**Greenbone / OpenVAS:** as above.
 
 **A tool without a card:** draft its card in the same shape (read calls, instance binding, finding vs. setting, severity
 mapping), show it to the user and hand over only after their "yes". Keep the confirmed card in the conversation for the
@@ -173,6 +155,9 @@ next run.
 2. Map its categories to the five `kind` values, its asset to the eight asset types, its severity to the six values (keep the tool's own rating).
 3. Copy only identifiers the tool states. Add the tool's link if it has one.
 4. Use a stable lower-case `source_tool` name for this tool.
+5. **The tool does not name the affected asset → hand over what it says and state that the rest is unknown.** If it names only
+   a cloud account, `asset` is that account (`cloud_resource`, exactly the tool's text) and `note` =
+   `affected function/resource not named by the tool - unknown`. Never infer or invent a function, file, endpoint or host.
 
 ## 4. Hand over
 
