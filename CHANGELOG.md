@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Fix:** on a busy machine the `rfi-reader` guard could hit its 5 s limit and block every tool call of the session. The limit is now 60 s; the guard still blocks on failure.
 - **ChatGPT and Codex.** New package for the OpenAI plugin directory (`openai/`, built with `scripts/build-openai-plugin.mjs`): CVE check, security state and premises before a change, priorities, changes and proposals; onboarding skill `setup` for ChatGPT and Codex. The build refuses a package whose skills point to a skill it does not contain.
 - README: Codex install from this marketplace.
 

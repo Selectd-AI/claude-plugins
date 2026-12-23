@@ -206,4 +206,6 @@ test("hooks.json: PreToolUse rfi-guard configures fail-closed onFailure=block an
   assert.ok(pre && pre.command.includes("rfi-guard.mjs"), "missing PreToolUse rfi-guard handler");
   assert.equal(pre.onFailure, "block");
   assert.ok(pre.command.includes("|| exit 2"), "PreToolUse command must exit 2 on interpreter failure");
+  // The guard runs before EVERY tool call and blocks on timeout; shell + node start alone took 2.4 to 11.2 s on a loaded Windows machine (bash -c "node rfi-guard.mjs || exit 2", 16 runs, 2026-12-23).
+  assert.ok(pre.timeout >= 60, "a short timeout blocks every tool of the session, not only rfi-reader");
 });
