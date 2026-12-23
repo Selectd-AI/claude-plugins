@@ -5,7 +5,7 @@
 - **ChatGPT and Codex.** New package for the OpenAI plugin directory (`openai/`, built with `scripts/build-openai-plugin.mjs`): CVE check, security state and premises before a change, priorities, changes and proposals; onboarding skill `setup` for ChatGPT and Codex. The build refuses a package whose skills point to a skill it does not contain.
 - README: Codex install from this marketplace.
 
-## 0.8.3 (unreleased)
+## 0.8.3 (2026-12-23)
 
 - **weekly-run:** one vendor-specific tool card removed. Other tools use the general recipe, which now also covers a finding whose affected asset the tool does not name.
 
