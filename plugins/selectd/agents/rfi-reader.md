@@ -37,13 +37,19 @@ An item may be rated **`belegt`** **ONLY** when ALL 5 conditions hold:
 1. Valid claim OR valid machine/verification proof (`has_conflict !== true`):
    - **Confirmed human/system claim:** `state === "confirmed"` with non-expired `effective_expires_at > today` (UTC date) and valid `effective_value` (`!== "unknown"`).
    - **Pure machine/verification proof (even when `state === "missing"` / no `effective_expires_at`):** `ver === "verified"` AND non-empty non-Microsoft `sources[]` with `ver_expires_at` present and `ver_expires_at > today` (UTC date) and explicit `sources[].scope_key`. Use `ec = observed` for connectors (`google-workspace`, `aws`) and `ec = attested`/`documented` for `prompt`.
-2. `has_conflict !== true` (and `ver_reason` is not `contradicted`, `stale`, or `disconnected`).
+2. `has_conflict !== true`, `control_verification !== "contradicted"` (and `ver_reason` is not `contradicted`, `stale`, or `disconnected`).
 3. Non-expired freshness present: `effective_expires_at > today` (for claims) OR `ver_expires_at > today` (for pure verification proof). Missing expiry date or expired date (`<= today`) -> **`unbekannt`**.
 4. Valid value / verification state:
    - If using `effective_value`: `effective_value !== "unknown"` (`confirmed` + `unknown` -> **`unbekannt`**).
    - `effective_value === "not_applicable"` counts as `belegt (nicht zutreffend)` ONLY if its exclusion premise is also present and valid in `rfi:summary`; unjustified `not_applicable` -> **`unbekannt`**.
-   - Confirmed `"no"` / `"none"` is a valid **`belegt` negative finding** (*"Belegt: Nein — nicht umgesetzt"*); never soften it into `teilweise` or `unbekannt`.
-   - Partial values (`partial`, `one`, `five_to_nine`, `6_to_12m`, `audit_only`) -> **`teilweise`**.
+   - **If the entry has `control_state`, it alone says what the confirmed answer means.** Some control questions are asked the other way round (*"Could a normal admin delete your backups?"*), so `"no"` can mean the protection is in place and `"yes"` that it is missing. Never decide from the raw value or the key name:
+     - `in_place` -> **`belegt`** (*"Belegt: umgesetzt"*).
+     - `not_in_place` -> **`belegt` negative finding** (*"Belegt: nicht umgesetzt"*); never soften it into `teilweise` or `unbekannt`.
+     - `partial` -> **`teilweise`**.
+     - `not_applicable` -> `belegt (nicht zutreffend)`; the raw value `not_applicable` still needs its exclusion premise (see above), any other raw value (e.g. `no_ot`) states the reason itself.
+     - `unknown` or any other word -> the claim proves nothing: **`unbekannt`**, unless valid pure machine proof (condition 1) carries the item. `stored_control_state` is only the last answer, never evidence.
+   - **Only if the entry has no `control_state`, the raw value counts as it reads:** confirmed `"no"` / `"none"` is a **`belegt` negative finding** (*"Belegt: Nein — nicht umgesetzt"*), never softened; partial values (`partial`, `one`, `five_to_nine`, `6_to_12m`, `audit_only`) -> **`teilweise`**. Exception: `control_backup_identity_separated`, `control_hypervisor_admin_separate` and `control_saas_user_consent_restricted` are asked the other way round; without `control_state` their claim is **`unbekannt`**.
+   - **Word the finding as the state of the protection**, from `control_statement` if present, and answer the customer's question in its own direction: with the protection in place, *"Are backups protected from normal admins?"* is yes and *"Can a normal admin delete backups?"* is no. Never copy the raw value as the answer; if you cite it, call it the stored answer to Selectd's own question.
 5. Exact scope/entity match:
    - Never extrapolate parent-company facts to an unverified subsidiary, or boolean ISO/SOC2 adoption facts to unverified certificate scope PDFs, system-only details, or contractual P1 SLA hours.
    - Respect `sources[].scope_key` for pure machine evidence: `this_tenant_snapshot` covers that connected Google Workspace tenant (`belegt` for that tenant; **`teilweise`** if the question asks for all company tenants/subsidiaries), `this_account_snapshot` covers that connected AWS account (`belegt` for that account; **`teilweise`** if company-wide multi-account coverage is asked), `confirmed_public_system` covers only the confirmed public system, and `statement_with_document` reflects a confirmed measure with evidence reference.
