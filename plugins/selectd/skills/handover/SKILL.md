@@ -37,7 +37,7 @@ Selectd. You never confirm anything.
 is missing. Answer exactly this question, never copy the source's yes or no, and say the meaning in words next to the value:
 `control_backup_identity_separated` ("Could a normal domain or M365 admin also delete or change the backups?"),
 `control_hypervisor_admin_separate` ("Can a normal domain admin administer the virtualization platform?"),
-`control_saas_user_consent_restricted` ("Can users grant apps access to company data without an admin approving it?").
+`control_saas_user_consent_restricted` ("Can users grant apps access to company email or files without an admin approving it?").
 
 ## Steps
 
