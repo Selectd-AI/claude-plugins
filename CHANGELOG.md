@@ -4,7 +4,7 @@
 
 - **ChatGPT and Codex.** New package for the OpenAI plugin directory (`openai/`, built with `scripts/build-openai-plugin.mjs`): CVE check, security state and premises before a change, priorities, changes and proposals; onboarding skill `setup` for ChatGPT and Codex. The build refuses a package whose skills point to a skill it does not contain.
 - README: Codex install from this marketplace.
-- **Fix:** the questionnaire check read a confirmed "no" always as "not implemented". For control questions asked the other way round ("Could a normal admin delete your backups?") that was the opposite of the truth, and a "yes" passed as protection. The `rfi-reader` agent now uses the meaning Selectd sends (`control_state`) before the raw answer; without it, the three known inverted questions count as unknown.
+- **Fix:** the questionnaire check read a confirmed "no" always as "not implemented". For control questions asked the other way round ("Could a normal admin delete your backups?") that was the opposite of the truth, and a "yes" passed as protection. The `rfi-reader` agent now uses the meaning Selectd sends (`control_state`) before the raw answer; without it, the three known inverted questions count as unknown. The skills that propose answers (`ingest-questionnaire`, `ingest-pentest-report`, `handover`, `weekly-run`) now name these three questions, so a "yes, protected" is no longer proposed as the opposite.
 
 ## 0.8.4 (2026-12-23)
 

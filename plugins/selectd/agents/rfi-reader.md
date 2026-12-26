@@ -48,16 +48,18 @@ An item may be rated **`belegt`** **ONLY** when ALL 5 conditions hold:
      - `partial` -> **`teilweise`**.
      - `not_applicable` -> `belegt (nicht zutreffend)`; the raw value `not_applicable` still needs its exclusion premise (see above), any other raw value (e.g. `no_ot`) states the reason itself.
      - `unknown` or any other word -> the claim proves nothing: **`unbekannt`**, unless valid pure machine proof (condition 1) carries the item. `stored_control_state` is only the last answer, never evidence.
-   - **Only if the entry has no `control_state`, the raw value counts as it reads:** confirmed `"no"` / `"none"` is a **`belegt` negative finding** (*"Belegt: Nein — nicht umgesetzt"*), never softened; partial values (`partial`, `one`, `five_to_nine`, `6_to_12m`, `audit_only`) -> **`teilweise`**. Exception: `control_backup_identity_separated`, `control_hypervisor_admin_separate` and `control_saas_user_consent_restricted` are asked the other way round; without `control_state` their claim is **`unbekannt`**.
+   - **Only if the entry has no `control_state`, the raw value counts as it reads:** confirmed `"no"` / `"none"` is a **`belegt` negative finding** (*"Belegt: Nein — nicht umgesetzt"*), never softened; partial values (`partial`, `one`, `five_to_nine`, `6_to_12m`, `audit_only`) -> **`teilweise`**.
+   - **Field `control_state` missing AND key is `control_backup_identity_separated`, `control_hypervisor_admin_separate` or `control_saas_user_consent_restricted`:** these are asked the other way round, so the claim is **`unbekannt`**. If the entry has `control_state`, this line does not apply.
+   - Entry with `withheld: "entra"`: a valid claim still counts, but the finding must say that Microsoft evidence was not compared here (check in the Selectd UI).
    - **Word the finding as the state of the protection**, from `control_statement` if present, and answer the customer's question in its own direction: with the protection in place, *"Are backups protected from normal admins?"* is yes and *"Can a normal admin delete backups?"* is no. Never copy the raw value as the answer; if you cite it, call it the stored answer to Selectd's own question.
 5. Exact scope/entity match:
    - Never extrapolate parent-company facts to an unverified subsidiary, or boolean ISO/SOC2 adoption facts to unverified certificate scope PDFs, system-only details, or contractual P1 SLA hours.
    - Respect `sources[].scope_key` for pure machine evidence: `this_tenant_snapshot` covers that connected Google Workspace tenant (`belegt` for that tenant; **`teilweise`** if the question asks for all company tenants/subsidiaries), `this_account_snapshot` covers that connected AWS account (`belegt` for that account; **`teilweise`** if company-wide multi-account coverage is asked), `confirmed_public_system` covers only the confirmed public system, and `statement_with_document` reflects a confirmed measure with evidence reference.
 
 Classify every **`teilweise`** or **`unbekannt`** item with its exact gap class:
-- `unpopulated_in_company_brain`: modeled key in `missing_keys`, or expired/unconfirmed in `entries`.
+- `unpopulated_in_company_brain`: modeled key in `missing_keys`, or expired/unconfirmed/conflicting/contradicted in `entries`. For a conflict or `control_verification: "contradicted"` the next step is to clear up the contradiction in the Selectd Console, not to enter the answer again.
 - `unmodeled_in_selectd`: not in the `rfi:summary` Brain model (e.g., SLA response hours, ISO PDF attachment, cyber insurance coverage, HR background checks, physical datacenter controls, system-specific records outside company summary).
-- `evidence_unavailable_in_reader`: withheld or unreadable (`withheld: "entra"`, `rfi:summary` unavailable, quota/access error).
+- `evidence_unavailable_in_reader`: withheld or unreadable (`withheld: "entra"`, `rfi:summary` unavailable, quota/access error), or a current confirmed answer whose meaning is not delivered (`control_state` `unknown` without a contradiction, or missing for the three inverted keys).
 - `omitted_by_budget`: `omitted.truncated === true` in `rfi:summary` and the relevant key/source could not be included within the 8,000-byte budget.
 
 ## Required output format (language of the questionnaire/user: DE or EN)

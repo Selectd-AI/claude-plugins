@@ -79,6 +79,12 @@ admin accounts of every cloud or developer platform). One tool account is never 
 user's company-wide answer; without it the setting stays "missing in Selectd" (`setting_without_key`, scope: one account).
 Never guess a value such as `partial`.
 
+**Three control statements are asked the other way round.** For them `no` means the protection is in place and `yes` that it
+is missing. Answer exactly this question, never copy the source's yes or no, and say the meaning in words next to the value:
+`control_backup_identity_separated` ("Could a normal domain or M365 admin also delete or change the backups?"),
+`control_hypervisor_admin_separate` ("Can a normal domain admin administer the virtualization platform?"),
+`control_saas_user_consent_restricted` ("Can users grant apps access to company data without an admin approving it?").
+
 **Before the run, read the MCP schema for each connected server** and use only its available read calls (names and parameters
 differ per connection). If there is no callable findings list or documented fallback below, report `not_supported` for findings.
 
