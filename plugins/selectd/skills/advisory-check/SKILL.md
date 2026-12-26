@@ -35,7 +35,7 @@ Use the ConnectWise topic for what the company currently knows about use. Match 
 |---|---|---|
 | F1 | `fact:control_public_service_inventory` | Whether a current inventory covers the company's entire externally reachable estate. |
 | F2 | `fact:control_hypervisor_management_isolated` | Hypervisor management network isolation only. |
-| F3 | `fact:control_saas_user_consent_restricted` | User consent restrictions only. Read the confirmed `counts_as` and the fact's documented wording. Do not infer a polarity from the key name. The underlying question asks whether users can grant access without admin approval. |
+| F3 | `fact:control_saas_user_consent_restricted` | User consent restrictions only. Read `control_state`: `in_place` means consent is restricted, `not_in_place` means it is not, anything else or a missing field is unknown. Do not infer a polarity from the key name or the raw value (`counts_as` repeats the raw value): the underlying question asks whether users can grant access without admin approval, so `no` is the protected state. |
 | F4 | `fact:control_service_account_inventory` | Inventory of service accounts and API keys with ownership. This supplies scope for log review and rotation checks. |
 | F5 | `fact:control_long_lived_key_review` | Scheduled review and rotation of long-lived keys. Incident-specific rotation and continuous secret scanning require separate evidence. |
 | F6 | `fact:control_cloud_admin_mfa` | Optional cloud-admin MFA context only. This is outside the 20 recommendations and never changes a checklist verdict. |

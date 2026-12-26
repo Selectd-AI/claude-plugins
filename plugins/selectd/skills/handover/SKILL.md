@@ -33,6 +33,15 @@ Selectd. You never confirm anything.
 | A company-wide statement with an existing key | `propose_fact` with `kind: "fact"`, payload `{ fact_key, value }` with a key and value Selectd allows (technology, internet exposure, control). A statement about one system is not a fact. |
 | A measure on one named system was done or is in place | `propose_fact` with `kind: "measure"`, payload `{ system, kind, target, value, observed_at: "YYYY-MM-DD", current_until?, scope?, allowed_roles?, evidence_locator? }`. `system` = the system's name in Selectd (Settings > Security Brain > Systems); `target` = the named resource (a token's or function's name, never its value). Kinds and values: `credential_revoked` (`revoked` at the provider \| `removed` only from a store such as repo secrets), `credential_rotated` (`rotated`), `access_restricted` (`read_only` \| `select_only` \| `admin_removed` \| `branch_restricted` \| `role_limited` with `allowed_roles` \| `execute_revoked`), `function_removed` (`deleted` \| `retired_410`), `control_present` (`present`: in place, effect not proven), `control_tested` (`passed` \| `partial` \| `failed`, `scope` required: environment, roles, path, what was not assessed). One statement per resource; split "two functions deleted" into two. A measure closes no finding or case. |
 
+**Three control statements are asked the other way round.** For them `no` means the protection is in place and `yes` that it
+is missing. Answer exactly this question, never copy the source's yes or no, and say the meaning in words next to the value:
+`control_backup_identity_separated` ("Could a normal domain or M365 admin also delete or change the backups?"),
+`control_hypervisor_admin_separate` ("Can a normal domain admin administer the virtualization platform?"),
+`control_saas_user_consent_restricted` ("Can users grant apps access to company email or files without an admin approving it?").
+Propose one only if the source clearly says whether these people can or cannot do it. For the backups, `no` needs both: they can neither delete nor change them. "Backups are protected" may as well
+mean encryption or an immutable copy, "the platform is secured" or "app permissions are managed" anything: propose nothing
+for these statements then and list the point as an open question.
+
 ## Steps
 
 1. Call `selectd_status` once to check the connection and the company. Findings need `permissions.findings_submit` = `active`.
