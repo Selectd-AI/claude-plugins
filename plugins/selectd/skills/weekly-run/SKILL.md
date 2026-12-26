@@ -84,6 +84,9 @@ is missing. Answer exactly this question, never copy the source's yes or no, and
 `control_backup_identity_separated` ("Could a normal domain or M365 admin also delete or change the backups?"),
 `control_hypervisor_admin_separate` ("Can a normal domain admin administer the virtualization platform?"),
 `control_saas_user_consent_restricted` ("Can users grant apps access to company email or files without an admin approving it?").
+Propose one only if the source clearly says whether these people can or cannot do it. "Backups are protected" may as well
+mean encryption or an immutable copy, "the platform is secured" or "app permissions are managed" anything: propose nothing
+for these statements then and list the point as an open question.
 
 **Before the run, read the MCP schema for each connected server** and use only its available read calls (names and parameters
 differ per connection). If there is no callable findings list or documented fallback below, report `not_supported` for findings.
