@@ -80,13 +80,18 @@ user's company-wide answer; without it the setting stays "missing in Selectd" (`
 Never guess a value such as `partial`.
 
 **Three control statements are asked the other way round.** For them `no` means the protection is in place and `yes` that it
-is missing. Answer exactly this question, never copy the source's yes or no, and say the meaning in words next to the value:
+is missing. Answer exactly the question below: if the source
+asks the same way, its yes or no is the value; if it asks about the protection, translate it. Tell the user the meaning in
+words, never add it to the payload:
 `control_backup_identity_separated` ("Could a normal domain or M365 admin also delete or change the backups?"),
 `control_hypervisor_admin_separate` ("Can a normal domain admin administer the virtualization platform?"),
 `control_saas_user_consent_restricted` ("Can users grant apps access to company email or files without an admin approving it?").
 Propose one only if the source clearly says whether these people can or cannot do it. For the backups, `no` needs both: they can neither delete nor change them. "Backups are protected" may as well
 mean encryption or an immutable copy, "the platform is secured" or "app permissions are managed" anything: propose nothing
 for these statements then and list the point as an open question.
+Other names mislead too: `control_vendor_personal_accounts` `no` means technicians share logins, `control_vendor_access_reviewed`
+asks for a current list of external accounts, `control_offboarding_executed` `yes` needs a deadline and a check of a real
+departure. If the source does not clearly answer what the statement asks, do not propose it from its name.
 
 **Before the run, read the MCP schema for each connected server** and use only its available read calls (names and parameters
 differ per connection). If there is no callable findings list or documented fallback below, report `not_supported` for findings.

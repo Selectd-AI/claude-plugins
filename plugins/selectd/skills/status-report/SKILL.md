@@ -13,7 +13,8 @@ Reads only. Hands nothing over.
 1. Call **`get_security_context`** (and **`get_priorities`** if the scope `priorities:read` is active).
 2. Write at most one page:
    - **Situation**: open affected products and the top points of the weekly list, each with its reason.
-   - **What is confirmed**: facts marked `confirmed`, with their date.
+   - **What is confirmed**: facts marked `confirmed`, with their date. Word controls by `control_statement` or `control_state`,
+     never by the raw value or the key name: for some questions `no` means that the protection is in place.
    - **What is uncertain**: facts marked `conflicting` (they count as unknown), `inferred` statements, and everything
      Selectd does not list - say "unknown", never "no".
    - **Held back by a decision**: entries `held_by_decision`, with the end date.
