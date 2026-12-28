@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { indexFile, cleanKeyInput, HTTP_TIMEOUT_MS, removeAllCaches, storeAndVerify, cacheFile, decryptCache, encryptCache, expiryNote, hookOutput, keyStore, readCache, sessionText, writeCache, writeMeta, CACHE_TTL_MS, MAX_CONTEXT_CHARS } from "./lib.mjs";
+import { indexFile, cleanKeyInput, HTTP_TIMEOUT_MS, removeAllCaches, storeAndVerify, cacheFile, decryptCache, encryptCache, expiryNote, hookOutput, keyId, keyStore, readCache, sessionText, writeCache, writeMeta, CACHE_TTL_MS, MAX_CONTEXT_CHARS } from "./lib.mjs";
 
 const KEY_A = "sak_" + "a".repeat(64), KEY_B = "sak_" + "b".repeat(64);
 const dir = () => mkdtempSync(join(tmpdir(), "selectd-hook-"));
@@ -223,4 +223,28 @@ test("rules reminder: optional export:agent_rules only with a live RULES line; e
   ]) assert.match(ctx(t), /scope: export:agent_rules and separately scope: premises/, t);
   // a cooldown notice never relaxes, even if a stale text carried the line
   assert.match(ctx(live, true), /scope: export:agent_rules and separately scope: premises/);
+});
+
+test("v0.8.6: keyId matches independent RFC 5869 HKDF-SHA256 vector and differs from raw SHA-256", () => {
+  // Independent RFC 5869 HMAC-SHA256 Extract+Expand(salt="selectd-session-key-id-v1", ikm=KEY_A, info="key-id", L=8)
+  assert.equal(keyId(KEY_A), "d7224d0cc7f18a89");
+  assert.notEqual(keyId(KEY_A), "7a7aa67db93f0650", "must not equal raw SHA-256 prefix of KEY_A");
+  assert.match(keyId(KEY_B), /^[0-9a-f]{16}$/);
+  assert.notEqual(keyId(KEY_A), keyId(KEY_B));
+});
+
+test("v0.8.6: upgrade refresh and 401/not_available remove superseded legacy session-*.bin files", async () => {
+  const d = dir();
+  const legacy = join(d, "session-7a7aa67db93f0650.bin");
+  writeFileSync(legacy, "legacy-v085-cache");
+  assert.equal(await sessionText({ store: store(KEY_A), dir: d, now: 1000, fetchImpl: () => reply(200, { status: "ok", text: "FRESH", etag: '"e"' }) }), "FRESH");
+  assert.equal(existsSync(legacy), false, "legacy raw-SHA256 cache file removed after upgrade refresh");
+  assert.equal(existsSync(cacheFile(d, KEY_A)), true, "new HKDF cache file written");
+  assert.deepEqual(readdirSync(d).filter((x) => x.startsWith("session-")), [`session-${keyId(KEY_A)}.bin`]);
+
+  const d2 = dir();
+  const legacy2 = join(d2, "session-7a7aa67db93f0650.bin");
+  writeFileSync(legacy2, "legacy-v085-cache");
+  assert.equal(await sessionText({ store: store(KEY_A), dir: d2, now: 1000, fetchImpl: () => reply(401, { error: "unauthorized" }) }), null);
+  assert.equal(existsSync(legacy2), false, "legacy cache file removed on 401");
 });

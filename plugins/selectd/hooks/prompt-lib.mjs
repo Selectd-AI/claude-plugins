@@ -139,17 +139,17 @@ export function writeIndex(dir, apiKey, index, fetchedAt) {
     if (h.length) out.push({ id: e.id, kind: e.kind, h, ...(extra.length ? { extra } : {}) });
   }
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  writeAtomic(indexFile(dir), JSON.stringify({ v: index.v, keyId: keyId(apiKey), salt, fetchedAt, entries: out }));
+  writeAtomic(indexFile(dir), JSON.stringify({ v: index.v, keyId: `v2:${keyId(apiKey)}`, salt, fetchedAt, entries: out }));
 }
 
 export function readIndex(dir, now) {
   const x = readJson(indexFile(dir), MAX_INDEX_BYTES);
-  if (!x || ![1, 2].includes(x.v) || !/^[0-9a-f]{16}$/.test(x.keyId ?? "") || !/^[0-9a-f]{32}$/.test(x.salt ?? "") || typeof x.fetchedAt !== "number") return null;
+  if (!x || ![1, 2].includes(x.v) || !/^v2:[0-9a-f]{16}$/.test(x.keyId ?? "") || !/^[0-9a-f]{32}$/.test(x.salt ?? "") || typeof x.fetchedAt !== "number") return null;
   if (x.fetchedAt > now || now - x.fetchedAt > INDEX_MAX_AGE_MS || !Array.isArray(x.entries)) return null;
   const valid = (a) => Array.isArray(a) && a.every((h) => typeof h === "string" && /^[0-9a-f]{12}$/.test(h));
   const entries = x.entries.filter((e) => accepted(e, x.v) && valid(e.h) && valid(e.extra ?? []) &&
     e.h.length + (e.extra?.length ?? 0) <= 48);
-  return { v: x.v, keyId: x.keyId, salt: x.salt, entries };
+  return { v: x.v, keyId: x.keyId.slice(3), salt: x.salt, entries };
 }
 
 // Only a primary concept can anchor a match. Secondary context never triggers a fetch by itself.
