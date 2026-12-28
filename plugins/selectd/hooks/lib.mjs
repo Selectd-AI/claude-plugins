@@ -60,7 +60,6 @@ export function writeCache(dir, apiKey, obj) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   writeFileSync(cacheFile(dir, apiKey), encryptCache(apiKey, obj), { mode: 0o600 });
 }
-export function removeCache(dir, apiKey) { try { rmSync(cacheFile(dir, apiKey), { force: true }); } catch { /* nothing to remove */ } }
 /** All session caches, also those of earlier keys (renewal, --remove), plus the prompt index and the item cache. */
 export function removeAllCaches(dir) {
   try { for (const f of readdirSync(dir)) if (/^session-[0-9a-f]{16}\.bin$/.test(f)) rmSync(join(dir, f), { force: true }); } catch { /* no dir */ }

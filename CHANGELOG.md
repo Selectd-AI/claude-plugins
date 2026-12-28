@@ -8,7 +8,7 @@
 ## 0.8.6 (2026-12-28)
 
 - **Security:** `keyId` and `cacheKey` in `plugins/selectd/hooks/lib.mjs` now use independent, domain-separated HKDF-SHA256 derivations (RFC 5869 §3.2) instead of a raw SHA-256 prefix of the API key, decoupling local cache/index identifiers from the server-side SHA-256 token hash and resolving CodeQL alert #1 (`js/insufficient-password-hash`).
-- **Upgrade hygiene:** successful `SessionStart` refreshes (and `401` / `not_available` responses) remove superseded `session-*.bin` cache files from pre-0.8.6 installs. `index.json` namespaces `keyId` with `v2:` so concurrent `0.8.5` and `0.8.6` sessions ignore each other's index without clearing shared `items/session-*.json` counters. Existing stored keys remain valid without re-setup; upgrading within 15 minutes of the previous session triggers one refresh.
+- **Upgrade hygiene:** successful `SessionStart` refreshes (and `401` / `not_available` responses) remove superseded `session-*.bin` cache files from pre-0.8.6 installs. `index.json` namespaces `keyId` with `v2:` so concurrent `0.8.5` and `0.8.6` sessions preserve shared `items/session-*.json` counters instead of wiping them; during transitional mixed-version runs, both versions still share `index.json` (the other version skips prompt context until its next `SessionStart`) and pruning a `0.8.5` cache causes a fresh read if `0.8.5` starts again. Reload open Claude Code sessions (`/reload-plugins`) after updating. Existing stored keys remain valid without re-setup; a clean upgrade within 15 minutes of the previous session triggers one refresh.
 
 ## 0.8.5 (2026-12-26)
 

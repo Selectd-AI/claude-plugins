@@ -247,4 +247,14 @@ test("v0.8.6: upgrade refresh and 401/not_available remove superseded legacy ses
   writeFileSync(legacy2, "legacy-v085-cache");
   assert.equal(await sessionText({ store: store(KEY_A), dir: d2, now: 1000, fetchImpl: () => reply(401, { error: "unauthorized" }) }), null);
   assert.equal(existsSync(legacy2), false, "legacy cache file removed on 401");
+
+  const d3 = dir();
+  const legacy3 = join(d3, "session-7a7aa67db93f0650.bin");
+  writeFileSync(legacy3, "legacy-v085-cache");
+  writeCache(d3, KEY_A, { text: "OLD", etag: '"e"', fetchedAt: 0 });
+  writeFileSync(indexFile(d3), "{}");
+  assert.equal(await sessionText({ store: store(KEY_A), dir: d3, now: CACHE_TTL_MS * 2, fetchImpl: () => reply(200, { status: "not_available" }) }), null);
+  assert.equal(existsSync(legacy3), false, "legacy cache file removed on not_available");
+  assert.equal(existsSync(cacheFile(d3, KEY_A)), false, "active cache file removed on not_available");
+  assert.equal(existsSync(indexFile(d3)), false, "index file removed on not_available");
 });
