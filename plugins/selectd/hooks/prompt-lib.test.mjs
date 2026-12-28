@@ -38,7 +38,8 @@ test("index file: salted hashes only (no plaintext term), fresh salt per write, 
   for (const t of ["backup", "pitr", "google", "workspace", "cloudflare", "privileged", "fact:control", "system:"]) assert.equal(raw.includes(t), false, `plaintext ${t} on disk`);
   const a = JSON.parse(raw); writeIndex(d, KEY_A, INDEX, NOW - 1000); const b = JSON.parse(readFileSync(indexFile(d), "utf8"));
   assert.notEqual(a.salt, b.salt); assert.notDeepEqual(a.entries[0].h, b.entries[0].h);
-  assert.equal(a.keyId, keyId(KEY_A));
+  assert.equal(a.keyId, `v2:${keyId(KEY_A)}`);
+  assert.equal(readIndex(d, NOW).keyId, keyId(KEY_A));
   writeIndex(d, KEY_A, { v: 1, entries: [] }, NOW); assert.equal(existsSync(indexFile(d)), false);
 });
 
@@ -346,4 +347,29 @@ test("transient measure failure permits the next prompt to retry within the sess
   assert.ok(await ask());
   assert.equal(await ask(), null);
   assert.equal(count, 2);
+});
+
+test("v0.8.6: legacy v0.8.5 index is ignored without wiping session counters; v2 index is ignored by v0.8.5 regex", async () => {
+  const d = dir();
+  // Seed a v0.8.5-format index.json (bare 16-hex keyId without "v2:") and an existing session counter file.
+  writeFileSync(indexFile(d), JSON.stringify({ v: 1, keyId: "7a7aa67db93f0650", salt: "0".repeat(32), fetchedAt: NOW - 1000, entries: [{ id: D(1), kind: "decision", h: ["0".repeat(12)] }] }));
+  mkdirSync(itemsDir(d), { recursive: true });
+  const sessFile = join(itemsDir(d), "session-1111111111111111.json");
+  const sessPayload = JSON.stringify({ measures: [], recent: [], fetches: 7, cooldownUntil: NOW + 60_000 });
+  writeFileSync(sessFile, sessPayload);
+
+  assert.equal(readIndex(d, NOW), null, "legacy v0.8.5 index is rejected before any store read");
+  const s = storeOf(KEY_A);
+  const f = counter(() => reply(200, okItems([D(1)])));
+  assert.equal(await promptText({ input: { prompt: "backup pitr production", session_id: "s1" }, store: s, dir: d, now: NOW, fetchImpl: f }), null);
+  assert.equal(s.calls, 0, "no credential store read on legacy index");
+  assert.equal(f.calls.length, 0);
+  assert.equal(existsSync(sessFile), true, "shared session counters preserved");
+  assert.equal(readFileSync(sessFile, "utf8"), sessPayload);
+
+  // A v0.8.6 index.json must NOT match v0.8.5's /^[0-9a-f]{16}$/ keyId regex so concurrent v0.8.5 exits before removePromptState.
+  writeIndex(d, KEY_A, INDEX, NOW);
+  const written = JSON.parse(readFileSync(indexFile(d), "utf8"));
+  assert.equal(/^[0-9a-f]{16}$/.test(written.keyId), false, "v0.8.5 readIndex rejects v2-prefixed keyId cleanly");
+  assert.match(written.keyId, /^v2:[0-9a-f]{16}$/);
 });
